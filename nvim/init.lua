@@ -623,26 +623,47 @@ require("lazy").setup({
           return nil
         end
 
-        -- Only setup clangd if compile_commands.json is found
-        local compile_commands_dir = find_compile_commands_dir()
-        if compile_commands_dir then
-          print("Found compile commands directory: " .. compile_commands_dir)
+        -- Function to setup clangd with a compile_commands directory
+        local function setup_clangd(compile_commands_dir)
+          local cmd = {
+            'clangd',
+            '--compile-commands-dir=' .. compile_commands_dir ,
+            '--completion-style=detailed',
+            '--clang-tidy=1',
+            '--header-insertion=never',
+            '--enable-config',
+          }
           vim.lsp.config.clangd = {
             capabilities = capabilities,
             on_attach = on_attach_clangd,
-            cmd = {
-              'clangd',
-              '--compile-commands-dir=' .. compile_commands_dir ,
-              '--completion-style=detailed',
-              '--clang-tidy=1',
-              '--header-insertion=never',
-              '--enable-config'
-            },
+            cmd = cmd,
             --root_dir = util.root_pattern("compile_commands.json", ".git"), -- never had this
           }
           vim.lsp.enable('clangd')
         end
 
+        -- Initial setup
+        local compile_commands_dir = find_compile_commands_dir();
+        if compile_commands_dir then
+          print("Found compile commands: " .. compile_commands_dir .. "/compile_commands.json")
+          setup_clangd(compile_commands_dir)
+        end
+
+        vim.api.nvim_create_user_command("ClangdSetCompileCommandsDir", function(opts)
+          local dir = opts.args
+          if not dir or dir == "" then
+            vim.notify("Usage: :ClangdSetCompileCommandsDir <dir>", vim.log.levels.ERROR)
+            return
+          end
+          if vim.fn.filereadable(dir .. "/compile_commands.json") ~= 1 then
+            vim.notify("No compile_commands.json in " .. dir, vim.log.levels.ERROR)
+            return
+          end
+
+          setup_clangd(dir)
+          vim.cmd("LspStop clangd")
+          vim.cmd("LspStart clangd")
+        end, { nargs = 1, complete= "dir" })
         -- Other language servers: TODO
 
       end,

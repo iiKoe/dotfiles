@@ -39,6 +39,16 @@ require'treesitter-context'.setup{
   enable = false
 }
 
+-- TODO: move to plugins.lua
+require'nvim-treesitter.configs'.setup{
+  ensure_installed = {"c", "cpp", "vim", "vimdoc", "markdown", "markdown_inline", "llvm", "tablegen", "bash", "python", "query"},
+  sync_install = true,
+
+  highligh = {
+    enable = true,
+  }
+}
+
 -- Scroll before reaching the end of the buffer
 vim.cmd("set scrolloff=8")
 
@@ -69,8 +79,8 @@ nmap("<c-h>", "<c-w>h")
 --nmap("<Leader>r", ":nohl<CR>") -- disable highlights
 
 -- Tabs
-nmap("H", ":tabn<CR>")
-nmap("L", ":tabp<CR>")
+nmap("H", ":tabp<CR>")
+nmap("L", ":tabn<CR>")
 nmap("<Leader>t", ":tabnew<CR>")
 nmap("<Leader>T", ":tabclose<CR>")
 --nmap("<Leader>q", ":tabclose<CR>")
@@ -101,8 +111,8 @@ nmap("<Leader>j", ":HopLineAC<CR>") -- Move down
 nmap("<Leader>k", ":HopLineBC<CR>") -- Move up
 
 -- Formatter
-nmap("<Leader>fm", ":Neoformat<CR>")
-vmap("<Leader>fm", ":Neoformat<CR>") -- TODO: this is bad with indentation...
+--nmap("<Leader>fm", ":Neoformat<CR>") -- not needed??
+-- vmap("<Leader>fm", ":Neoformat<CR>") -- TODO: this is bad with indentation...
 --nmap("<Leader>fm", ":lua vim.lsp.buf.format()<CR>")
 --vmap("<Leader>fm", ":lua vim.lsp.buf.format()<CR>") -- TODO: why does this not work for a visual selection?
 
@@ -110,12 +120,62 @@ vmap("<Leader>fm", ":Neoformat<CR>") -- TODO: this is bad with indentation...
 --nmap("<c-p>", ":Telescope find_files<CR>")
 --nmap("<c-p>", ":lua require('telescope.builtin').find_files(require('telescope.themes').get_dropdown{previewer=false})<CR>")
 nmap("<c-p>", ":lua require('telescope.builtin').find_files()<CR>")
+nmap("<Leader><c-p>", ":lua require('telescope.builtin').find_files({cwd = require('telescope.utils').buffer_dir() })<CR>")
+
+-- These should be project specific
+nmap("<Leader><Leader>l", ":lua require('telescope.builtin').find_files({ search_dirs={'llvm/lib','llvm/include'} }) <CR>")
+nmap("<Leader><Leader>c", ":lua require('telescope.builtin').find_files({ search_dirs={'clang/lib','clang/include'} }) <CR>")
+nmap("<Leader><Leader>p", ":lua require('telescope.builtin').find_files({ search_dirs={'llvm/lib', 'llvm/include', 'clang/lib','clang/include'} }) <CR>") -- in
+
+-- Navigate files
+nmap("<Leader>fo", ":lua require('telescope').extensions.file_browser.file_browser({initial_mode = 'normal'})<CR>")
+nmap("<Leader>fb", ":lua require('telescope').extensions.file_browser.file_browser({initial_mode = 'normal', path='%:p:h', select_buffer=true})<CR>")
+
+-- Create the :Open command that launches the file browser at some location
+vim.api.nvim_create_user_command(
+'Open',
+function(opts)
+  require('telescope').extensions.file_browser.file_browser({
+    initial_mode = 'normal',
+    hide_parent_dir = true, 
+    path=opts.args
+  })
+end,
+{ nargs = 1, complete = 'file'}
+)
+
+-- Create the Zoom command that toggles zoom of the current buffer
+vim.api.nvim_create_user_command(
+  'Zoom',
+  function()
+    require('mini.misc').zoom(0,
+    -- same options as nvim_open_win
+    {
+      border = "rounded",
+      title = "Zoom: " .. vim.fn.expand('%'),
+    })
+  end,
+  { desc = 'Toggle zoom of the current buffer' }
+)
+-- Map zoom
+nmap("<Leader>z", ":Zoom<CR>")
+
+-- Create the :cwd command that changes the pwd to the directory containing the current file
+vim.api.nvim_create_user_command('Cwd', 'cd %:h', {})
 
 -- Navigate buffers
-nmap("<Leader>be", ":lua require('telescope.builtin').buffers({ sort_lastused = true, ignore_current_buffer = false })<CR>")
+nmap("<Leader>be", ":lua require('telescope.builtin').buffers({ sort_mru = true, ignore_current_buffer = false })<CR>")
 
 -- Live grep search
-nmap("<c-f>", ":lua require('telescope.builtin').live_grep()<CR>")
+-- nmap("<c-f>", ":lua require('telescope.builtin').live_grep()<CR>")
+-- TODO: is the arg verison always just better for me?
+nmap("<c-f>", ":lua require('telescope').extensions.live_grep_args.live_grep_args()<CR>")
+
+-- project specific searches
+nmap("<Leader><Leader>fl", ":lua require('telescope').extensions.live_grep_args.live_grep_args({ search_dirs = {'llvm/lib', 'llvm/include'} })<CR>")   -- llvm
+nmap("<Leader><Leader>fc", ":lua require('telescope').extensions.live_grep_args.live_grep_args({ search_dirs = {'clang/lib', 'clang/include'} })<CR>") -- clang
+nmap("<Leader><Leader>fp", ":lua require('telescope').extensions.live_grep_args.live_grep_args({ search_dirs = {'llvm/lib', 'llvm/include', 'clang/lib', 'clang/include'} })<CR>") -- main project files
+
 --nmap("<c-f>", ":lua require('telescope.builtin').live_grep({additional_args={-i})<CR>") -- smart case by default??
 --nmap("<c-F>", ":lua require('telescope.builtin').live_grep()<CR>") -- case sensitive, smart-case by default??
 
@@ -138,7 +198,7 @@ nmap("<Leader>s", ":lua require('telescope.builtin').lsp_document_symbols()<CR>"
 nmap("gr", ":lua require('telescope.builtin').lsp_references()<CR>")
 
 -- Toggle treesitter context
-nmap("<Leader>C", ":TSContextToggle<CR>")
+nmap("<Leader>C", ":TSContext toggle<CR>")
 
 -- Terminal
 vim.keymap.set('t', '<Esc>', [[<C-\><C-n>]]) -- :tnoremap -> exit the terminal with esc
@@ -156,6 +216,14 @@ nmap("<Leader>L", ":lua require('git-link.main').copy_line_url()<CR>")
 -- Git signs (changed lines) next and prev
 nmap("gn", ":Gitsigns nav_hunk next<CR>")
 nmap("gp", ":Gitsigns nav_hunk prev<CR>")
+nmap("gP", ":Gitsigns preview_hunk<CR>")
+vmap("gP", ":Gitsigns preview_hunk<CR>") -- visual
+
+-- vim-interesting-words - <Leader>k remap
+-- The default keybindings (<Leader> k) conflicts with the default easymotion bindings
+nmap("<leader>m", ":call InterestingWords('n')<CR>")
+vmap("<leader>m", ":call InterestingWords('v')<CR>")
+nmap("<leader>M", ":call UncolorAllWords()<CR>")
 
 -- Toggle between paste mode
 local system_clipboard_toggle = false

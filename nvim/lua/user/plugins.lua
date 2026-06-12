@@ -22,7 +22,30 @@ vim.opt.rtp:prepend(lazypath)
 require("lazy").setup({
   spec = {
     -- Plugins
-    'wbthomason/packer.nvim', -- Have packer manage itself
+    --'wbthomason/packer.nvim', -- Have packer manage itself
+    
+    -- Theme
+    {
+      "navarasu/onedark.nvim",
+      priority = 1000, -- make sure to load this before all the other start plugins
+      config = function()
+        require('onedark').setup {
+          style = 'light',
+          code_style = {
+            comments = 'none'
+          },
+          -- Custom Highlights --
+          colors = {
+            bg0 = "#f2f0e9", -- more "normal"
+            blue = "#2653b5", -- slightly darker blue
+            yellow = "#984001", -- yellow to darker orange
+            fg = "#212229",
+          },
+        }
+        -- Enable theme
+        require('onedark').load()
+      end
+    },
 
     "nvim-lua/popup.nvim", -- An implementation of the Popup API from vim in Neovim
     "nvim-lua/plenary.nvim", -- Useful lua functions used ny lots of plugins
@@ -52,7 +75,10 @@ require("lazy").setup({
     --use 'saadparwaiz1/cmp_luasnip'
     
     -- Treesitter
-    'nvim-treesitter/nvim-treesitter',
+    {
+      'nvim-treesitter/nvim-treesitter',
+      build = ':TSUpdate',
+    },
 
     -- Context info (e.g., function name)
     'nvim-treesitter/nvim-treesitter-context',
@@ -66,7 +92,44 @@ require("lazy").setup({
     {
         'nvim-telescope/telescope.nvim',
         --tag = '0.1.8',
-        dependencies = { {'nvim-lua/plenary.nvim'} }
+        dependencies = {
+          {
+            'nvim-lua/plenary.nvim'
+          },
+          {
+            "nvim-telescope/telescope-live-grep-args.nvim" ,
+          },
+          {
+            'nvim-telescope/telescope-fzf-native.nvim',
+            build = 'make',
+          },
+          {
+            "nvim-telescope/telescope-file-browser.nvim",
+          },
+        },
+        config = function()
+          local telescope = require('telescope')
+
+          -- setup telescope
+          telescope.setup({
+            extensions = {
+              live_grep_args = {
+                mappings = {
+                  i = {
+                    ["<C-i>"] = require("telescope-live-grep-args.actions").quote_prompt({ postfix = " --iglob " }),
+                    -- freeze the current list and start a fuzzy search in the frozen list -- TODO: Why does this not work??
+                    --["<C-s>"] = require("telescope-live-grep-args.actions").to_fuzzy_refine,
+                  },
+                },
+              },
+            },
+          })
+
+          -- load the extension
+          telescope.load_extension('live_grep_args')
+          telescope.load_extension('fzf')
+          telescope.load_extension('file_browser')
+        end
     },
 
     -- Better find (for telescope)
@@ -96,6 +159,9 @@ require("lazy").setup({
 
     -- Get GitLab url for line
     'juacker/git-link.nvim',
+
+    -- Some helpers, added for 'zoom()' (zoom a buffer)
+    { 'nvim-mini/mini.misc', version = false },
 
     -- Highlight multiple words
     -- Note: this is a vim plugin

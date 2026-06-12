@@ -21,6 +21,9 @@ vim.opt.shiftwidth = 0 -- same as tabstop
 vim.opt.softtabstop = 0 -- same as tabstop
 vim.opt.smarttab = true -- not strictly needed
 
+-- Open splits in the right
+vim.opt.splitright = true
+
 --------------------------------------------------------------------------------
 -- General helper functions
 --------------------------------------------------------------------------------
@@ -43,6 +46,25 @@ end
 function TogglePaste()
   vim.o.paste = not vim.o.paste
   print("Paste mode: " .. (vim.o.paste and "ON" or "OFF"))
+end
+
+function CopyFilePathWithLine()
+  local filepath = vim.fn.expand('%:~:.')
+  local start_line = vim.fn.line("'<")
+  local end_line = vim.fn.line("'>")
+
+  local path_with_line
+  if start_line == end_line or start_line == 0 then
+    -- Single line or no visual selection
+    path_with_line = filepath .. ':' .. vim.fn.line('.')
+  else
+    -- Visual range
+    path_with_line = filepath .. ':' .. start_line .. '-' .. end_line
+  end
+
+  vim.fn.setreg('"', path_with_line)  -- vim clipboard
+  vim.fn.setreg('+', path_with_line)   -- system clipboard
+  print('Copied: ' .. path_with_line)
 end
 
 local function ToggleDiffView()
@@ -69,6 +91,51 @@ local function ToggleDiffView()
   vim.cmd("DiffviewOpen")
 end
 
+-- Smart gf for toggleterm: opens files in the previous window
+local function SmartGotoFile()
+  local is_toggleterm = vim.bo.filetype == "toggleterm"
+
+  if not is_toggleterm then
+    vim.cmd("normal! gf") -- forward to gf
+    return
+  end
+
+  -- Get the word under cursor (cWORD includes special chars)
+  local cword = vim.fn.expand("<cWORD>")
+
+  -- Parse file path, line number, and column
+  -- Matches: filepath[:line[:column]]
+  local filepath, line, col = cword:match("^([^:]+):?(%d*)%:?(%d*)")
+
+  if not filepath or filepath == "" then
+    vim.notify("No valid file path under cursor", vim.log.levels.WARN)
+    return
+  end
+
+  -- Convert to numbers (or nil if not present)
+  line = line and line ~= "" and tonumber(line) or nil
+  col = col and col ~= "" and tonumber(col) or nil
+
+  -- Check if file exists
+  if vim.fn.filereadable(filepath) ~= 1 then
+    vim.notify("File not found: " .. filepath, vim.log.levels.ERROR)
+    return
+  end
+
+  -- Go to previous window
+  vim.cmd("wincmd p")
+
+  -- Open the file
+  vim.cmd("edit " .. vim.fn.fnameescape(filepath))
+
+  -- Jump to line and column if specified
+  if line then
+    vim.api.nvim_win_set_cursor(0, {line, col and (col - 1) or 0})
+    -- Center the cursor line
+    vim.cmd("normal! zz")
+  end
+end
+
 --------------------------------------------------------------------------------
 -- General commands
 --------------------------------------------------------------------------------
@@ -76,6 +143,95 @@ end
 -- Change the pwd to the directory containing the current file
 vim.api.nvim_create_user_command('Cwd', 'cd %:h', {})
 
+-- Toggle copilot
+vim.api.nvim_create_user_command('CP', 'Copilot toggle', {})
+
+-- Compare current file with closest upstream version
+vim.api.nvim_create_user_command('CompareUpstream', function()
+  local current_file = vim.fn.expand('%:.')
+
+  if current_file == '' then
+    vim.notify('No file in current buffer', vim.log.levels.ERROR)
+    return
+  end
+
+  -- Call the bash utility to get upstream hash
+  local upstream_hash = vim.fn.system('find-closest-upstream-hash'):gsub('%s+', '')
+
+  if vim.v.shell_error ~= 0 then
+    vim.notify('Could not find upstream merge commit', vim.log.levels.ERROR)
+    return
+  end
+
+  vim.notify(string.format('Comparing with upstream: %s', upstream_hash:sub(1, 8)))
+  vim.cmd(string.format('DiffviewOpen %s -- %s', upstream_hash, current_file))
+end, {})
+
+-- Helper function to run llvm-to-dot with optional flags
+local function run_llvm_to_dot(start_line, end_line, extra_args)
+  extra_args = extra_args or {}
+
+  -- Get the selected lines
+  local lines = vim.api.nvim_buf_get_lines(0, start_line - 1, end_line, false)
+
+  -- Join lines with newline and send to llvm-to-dot via stdin
+  local input = table.concat(lines, "\n")
+
+  -- Build command arguments: llvm-to-dot [extra_args] - output.pdf
+  local cmd = { "llvm-to-dot" }
+  for _, arg in ipairs(extra_args) do
+    table.insert(cmd, arg)
+  end
+  table.insert(cmd, "-")
+  table.insert(cmd, vim.fn.expand("~/clipboard/nvim-dot.pdf"))
+
+  vim.system(
+    cmd,
+    { stdin = input },
+    function(result)
+      if result.code ~= 0 then
+        vim.schedule(function()
+          vim.notify("llvm-to-dot failed:\n" .. (result.stderr or "Unknown error"), vim.log.levels.ERROR)
+        end)
+      else
+        vim.schedule(function()
+          vim.notify("llvm-to-dot completed successfully", vim.log.levels.INFO)
+        end)
+      end
+    end
+  )
+end
+
+-- Dot command that sends the visual selection to llvm-to-dot
+vim.api.nvim_create_user_command("Dot", function(opts)
+  -- If no range provided, use entire buffer
+  local start_line = opts.line1
+  local end_line = opts.line2
+  if opts.range == 0 then
+    start_line = 1
+    end_line = vim.api.nvim_buf_line_count(0)
+  end
+  run_llvm_to_dot(start_line, end_line)
+end, { range = true, desc = "Send visual selection (or entire buffer) to llvm-to-dot" })
+
+-- DotNameOnly command with --name-only flag
+vim.api.nvim_create_user_command("DotNameOnly", function(opts)
+  -- If no range provided, use entire buffer
+  local start_line = opts.line1
+  local end_line = opts.line2
+  if opts.range == 0 then
+    start_line = 1
+    end_line = vim.api.nvim_buf_line_count(0)
+  end
+  run_llvm_to_dot(start_line, end_line, { "--name-only" })
+end, { range = true, desc = "Send visual selection (or entire buffer) to llvm-to-dot with --name-only" })
+
+-- Visual mode mappings
+vmap('<Leader>.', ':Dot<CR>')
+vmap('<Leader>,', ':DotNameOnly<CR>')
+
+nmap('<Leader>.', ':Dot<CR>')
+nmap('<Leader>,', ':DotNameOnly<CR>')
 
 --------------------------------------------------------------------------------
 -- General mappings
@@ -109,14 +265,29 @@ nmap("K", "<c-u>")
 nmap("<c-y>", "g,")  -- next change
 nmap("<c-u>", "g;")  -- prev change
 
+-- Indent blocks of code using left/right arrows
+vmap("<Left>", "<gv")   -- shift left and reselect
+vmap("<Right>", ">gv")  -- shift right and reselect
+
+-- Move blocks of code using up/down arrows
+vmap("<Up>", ":m '<-2<CR>gv=gv")     -- move lines up
+vmap("<Down>", ":m '>+1<CR>gv=gv")   -- move lines down
+
 -- :tnoremap -> exit the terminal with esc
 vim.keymap.set('t', '<Esc>', [[<C-\><C-n>]])
 
+-- Smart gf mapping
+vim.keymap.set('n', 'gf', function() SmartGotoFile() end, { noremap = true, silent = true, desc = "Smart goto file" })
+
 -- Copy to system clipboard
-vmap("<leader>c", "\"*y")
+vmap("<leader>C", "\"*y")
+
+-- Copy current file path with line number
+nmap("<leader>p", ":lua CopyFilePathWithLine()<CR>")
+vmap("<leader>p", ":<C-u>lua CopyFilePathWithLine()<CR>")
 
 -- Toggle between paste mode
-nmap("<leader>p", ":lua TogglePaste()<CR>")
+nmap("<leader>P", ":lua TogglePaste()<CR>")
 
 --------------------------------------------------------------------------------
 -- Plugins and plugin mappings
@@ -151,7 +322,7 @@ require("lazy").setup({
         require("nvim-treesitter.configs").setup({
           ensure_installed = {
             "c", "cpp", "vim", "vimdoc", "markdown", "markdown_inline",
-            "llvm", "tablegen", "bash", "python", "query", "tablegen",
+            "llvm", "tablegen", "bash", "python", "query", "tablegen", "yaml",
           },
           highlight = { enable = true },
         })
@@ -203,11 +374,13 @@ require("lazy").setup({
     },
 
     -- Fugitive (git) (lazy load on commands)
+    -- Note: to open a version of the commit in git blame, use ~
+    --       then you can see the new blame (follow e.g., reformat)
     {
       'tpope/vim-fugitive',
       cmd = {
         "Git", "G", "Gdiffsplit", "Gread", "Gwrite", "Ggrep", "GMove",
-        "GDelete", "GBrowse",
+        "GDelete", "GBrowse", "Gedit",
       },
       keys = {
         { "giG", "<cmd>:Git<CR>" },
@@ -519,13 +692,135 @@ require("lazy").setup({
           function(opts)
             require('telescope').extensions.file_browser.file_browser({
               initial_mode = 'normal',
-              hide_parent_dir = true, 
+              hide_parent_dir = true,
               path = opts.args ~= "" and opts.args or vim.fn.expand("%:p:h"),
             })
           end,
           { nargs = "?", complete = 'file'}
         )
       end
+    },
+
+    -- Render Markdown
+    {
+      "MeanderingProgrammer/render-markdown.nvim",
+      dependencies = { 'nvim-treesitter/nvim-treesitter', 'nvim-tree/nvim-web-devicons' },
+      cmd = {
+        "RenderMarkdown",
+      },
+      config = function()
+        require("render-markdown").setup({
+          code = {
+            language_border = ' ',
+          },
+          file_types = { "markdown", "vimwiki", "codecompanion" },
+        })
+      end,
+    },
+
+    -- AI integration --
+    -- Copilot (lazy load on command)
+    {
+      "zbirenbaum/copilot.lua",
+      --tag = "v2.0.0",
+      cmd = {
+        "Copilot",
+      },
+      keys = {
+        { "<Leader>cp", "<cmd>Copilot toggle<CR>"},
+      },
+      opts = {
+        suggestion = {
+          enabled = true,
+          auto_trigger = true,
+          keymap = {
+            accept = "<C-p>", -- accept suggestion
+            next = "<C-l>",
+            prev = "<C-h>",
+            dismiss = "<C-c>", -- no real need to dismiss
+          },
+        },
+        panel = {
+          enabled = false -- have a browsable suggestion list
+        },
+        filetypes = {
+          ["*"] = true,
+          ["markdown"] = true,
+          ["gitcommit"] = true,
+        },
+      },
+      config = function(_, opts)
+        require("copilot").setup(opts)
+      end,
+    },
+
+    -- CodeCompanion AI chat/agent (lazy load on command)
+    {
+      "olimorris/codecompanion.nvim",
+      dependencies = {
+        "nvim-lua/plenary.nvim",
+        "nvim-treesitter/nvim-treesitter",
+        "j-hui/fidget.nvim",
+        "MeanderingProgrammer/render-markdown.nvim",
+      },
+      cmd = {
+        "CodeCompanion",
+        "CodeCompanionChat",
+        "CodeCompanionActions",
+        "CodeCompanionCmd",
+      },
+      keys = {
+        { "<Leader>cc", "<cmd>CodeCompanionChat Toggle<CR>", mode = { "n" }, desc = "Toggle CodeCompanion Chat" },
+        { "<Leader>cc", "<cmd>CodeCompanionChat<CR>", mode = { "v" }, desc = "Add selection to CodeCompanion Chat" },
+        { "<Leader>ca", "<cmd>CodeCompanionActions<CR>", mode = { "n", "v" }, desc = "CodeCompanion Actions" },
+        { "<Leader>ci", "<cmd>CodeCompanion<CR>", mode = "v", desc = "Inline CodeCompanion" },
+      },
+      config = function()
+        require("codecompanion").setup({
+          prompt_library = {
+            markdown = {
+              dirs = {
+                "/u/kortbeek/prompts", -- Or absolute paths
+              },
+            },
+          },
+          strategies = {
+            chat = {
+              adapter = {
+                name = "copilot",
+                model = "claude-sonnet-4.5",
+              },
+            },
+            inline = {
+              adapter = {
+                name = "copilot",
+                model = "claude-sonnet-4.5",
+              },
+            },
+            cmd = {
+              adapter = {
+                name = "copilot",
+                model = "claude-sonnet-4.5",
+              },
+            },
+          },
+          display = {
+            chat = {
+              window = {
+                layout = "vertical",
+                width = 0.4,
+              },
+              stream = true,
+            },
+            action_palette = {
+              provider = "telescope",
+            },
+          },
+          opts = {
+            log_level = "INFO",
+          },
+        })
+      end,
     },
 
     -- Autocomplete (always load)
@@ -536,6 +831,7 @@ require("lazy").setup({
         "hrsh7th/cmp-buffer",
         "hrsh7th/cmp-path",
         "hrsh7th/cmp-cmdline",
+        --"zbirenbaum/copilot-cmp", -- copilot (disabled for now)
         -- "hrsh7th/cmp-vsnip", -- NO SNIPPETS FOR NOW (snippets are also quite slow, so I should lazy load them if I want them)
         -- "hrsh7th/vim-vsnip", -- NO SNIPPETS FOR NOW
 
@@ -568,9 +864,11 @@ require("lazy").setup({
           -- Sources in order of priority
           sources = {
             { name = "nvim_lsp" },
+            { name = " codecompanion" },
             -- { name = "vsnip" }, -- NO SNIPPETS FOR NOW
-            { name = "path" },
+            --{ name = "copilot" }, -- copilot in the autocomplete is not great
             { name = "buffer", keyword_length = 5 }, -- suggest after # chars
+            { name = "path", keyword_length = 10 },
           },
 
           -- other cmp config...
@@ -578,7 +876,10 @@ require("lazy").setup({
 
         -- Optional: cmdline completion
         cmp.setup.cmdline(":", {
-          sources = { { name = "cmdline", keyword_length = 4 } }
+          sources = {
+            { name = "cmdline", keyword_length = 4 },
+            --{ name = "path" },
+          }
         })
 
       end,
@@ -731,6 +1032,7 @@ require("lazy").setup({
   	},
 
   },
+
   -- Configure any other settings here
   checker = { enabled = false }, -- Don't automatically check for updates
 })

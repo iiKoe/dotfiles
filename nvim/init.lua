@@ -395,6 +395,16 @@ require("lazy").setup({
       end,
     },
 
+    -- Window movement (why is this not part of neovim...) (lazy load on key)
+    {
+      "MisanthropicBit/winmove.nvim",
+      keys = {
+        { "wr", function() require("winmove").start_mode("resize") end },
+        { "wm", function() require("winmove").start_mode("move") end },
+        { "ws", function() require("winmove").start_mode("swap") end },
+      },
+    },
+
     -- Highlight multiple words (lazy load on key)
     -- Note: this is a vim plugin
     {

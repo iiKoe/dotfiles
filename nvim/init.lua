@@ -21,7 +21,6 @@ vim.opt.shiftwidth = 0 -- same as tabstop
 vim.opt.softtabstop = 0 -- same as tabstop
 vim.opt.smarttab = true -- not strictly needed
 
-
 --------------------------------------------------------------------------------
 -- General helper functions
 --------------------------------------------------------------------------------
@@ -159,18 +158,17 @@ require("lazy").setup({
       end,
     },
 
-    -- Context info (e.g., function name) (not lazy loaded)
+    -- Context info (e.g., function name) (lazy load on key)
     {
       'nvim-treesitter/nvim-treesitter-context',
       dependencies = { "nvim-treesitter/nvim-treesitter" },
+      keys = {
+        { "<Leader>C", "<cmd>TSContext toggle<CR>" },
+      },
       config = function()
         require'treesitter-context'.setup{
           enable = false, -- disable by default
         }
-        nmap("<Leader>C", "<cmd>TSContext toggle<CR>") -- toggle context
-
-        -- Line below the treesitter context (function signature)
-        vim.cmd("hi TreesitterContextBottom gui=underline guisp=Grey")
       end,
     },
 
@@ -212,11 +210,11 @@ require("lazy").setup({
         "GDelete", "GBrowse",
       },
       keys = {
-        { "gG", "<cmd>:Git<CR>" },
-        { "gC", "<cmd>:Git commit<CR>" },
-        { "gS", "<cmd>:Git status<CR>" },
-        { "gL", "<cmd>:Git log -n 20<CR>" }, -- opening the entire log is not a good fit, use the terminal
-      }
+        { "giG", "<cmd>:Git<CR>" },
+        { "giC", "<cmd>:Git commit -v<CR>" },
+        --{ "gS", "<cmd>:Git status<CR>" }, -- repaced with floating terminal
+        { "giL", "<cmd>:Git log -n 200 master..<CR>" }, -- opening the entire log is not a good fit, use the terminal (see the toggle term 'gl' map)
+      },
     },
 
     -- Git signs and buffer navigation (git changes next to lines etc.).
@@ -228,13 +226,13 @@ require("lazy").setup({
         nmap("gp", "<cmd>Gitsigns nav_hunk prev<CR>")
 
         nmap("gP", "<cmd>Gitsigns preview_hunk<CR>")
-        vmap("gP", "<cmd>Gitsigns preview_hunk<CR>") -- visual
+        vmap("gP", ":'<,'>Gitsigns preview_hunk<CR>") -- visual
 
-        nmap("gs", "<cmd>Gitsigns stage_hunk<CR>")
-        vmap("gs", "<cmd>Gitsigns stage_hunk<CR>") -- visual
+        nmap("giS", "<cmd>Gitsigns stage_hunk<CR>")
+        vmap("giS", ":'<,'>Gitsigns stage_hunk<CR>") -- visual
 
-        nmap("gb", "<cmd>Gitsigns blame_line<CR>")
-        nmap("gB", "<cmd>Gitsigns blame<CR>")
+        nmap("gib", "<cmd>Gitsigns blame_line<CR>")
+        nmap("giB", "<cmd>Gitsigns blame<CR>")
       end,
     },
 
@@ -267,13 +265,94 @@ require("lazy").setup({
       version = "*",
       cmd = { "ToggleTerm", "TermExec" },
       keys = {
-        { "<Leader>a", "<cmd>ToggleTerm<CR>" },
+        { "tt", "<cmd>ToggleTerm<CR>" },
+        { "ff", function() FocusToggleTerm() end }, -- TODO: rethink mappings
         { "<Leader>r", "<cmd>TermExec cmd='!!'<CR>" }, -- re-run the last command in the terminal
+        { "gil", function() FloatingGitLog() end },
+        { "gis", function() FloatingGitStatus() end },
       },
       config = function()
         require("toggleterm").setup({
           -- config here
         })
+
+        -- Create a floating git log window
+        function FloatingGitLog()
+          local Terminal = require("toggleterm.terminal").Terminal
+          local git_log_term = Terminal:new({
+            cmd = "git log",
+            direction = "float",
+            close_on_exit = true,
+          })
+          git_log_term:toggle()
+        end
+
+        -- Create a floating git status
+        function FloatingGitStatus()
+          local Terminal = require("toggleterm.terminal").Terminal
+          local git_log_term = Terminal:new({
+            cmd = "git -c color.ui=always status | less -R",
+            direction = "float",
+            close_on_exit = true,
+          })
+          git_log_term:toggle()
+        end
+
+        -- Toggle focus on ToggleTerm (with closure for state)
+        -- Moves back to the previous window (buffer), even when it's on
+        -- another tab. Also supports manual movement into the terminal.
+        -- Note: assumes one terminal with id=1 (I don't use multiple
+        -- interactive terminals as of now)
+        FocusToggleTerm = (function()
+          local last_tab, last_win
+          local using_keybind = false  -- Flag to track if we used the keybind
+
+          -- Track when entering terminal manually (not via keybind)
+          vim.api.nvim_create_autocmd("WinEnter", {
+            callback = function()
+              if vim.bo.filetype == "toggleterm" and not using_keybind then
+                -- Manual navigation: previous window is in current tab
+                local prev_winnr = vim.fn.winnr('#')
+                if prev_winnr ~= 0 then
+                  last_tab = vim.api.nvim_get_current_tabpage()
+                  last_win = vim.fn.win_getid(prev_winnr)
+                end
+              end
+              -- Reset the flag after window enter
+              using_keybind = false
+            end,
+          })
+
+          return function()
+            if vim.bo.filetype == "toggleterm" then
+              -- Returning from terminal
+              if last_tab and last_win then
+                vim.api.nvim_set_current_tabpage(last_tab)
+                vim.api.nvim_set_current_win(last_win)
+              else
+                vim.cmd("wincmd p")
+              end
+            else
+              -- Going to terminal via keybind
+              using_keybind = true
+              last_tab = vim.api.nvim_get_current_tabpage()
+              last_win = vim.api.nvim_get_current_win()
+
+              local Terminal = require("toggleterm.terminal").Terminal
+              local focus_term = Terminal:new({id=1}) -- first terminal
+
+              if focus_term:is_open() then
+                focus_term:focus()
+              else
+                focus_term:toggle()
+              end
+              vim.schedule(function()
+                vim.cmd("startinsert")
+              end)
+            end
+          end
+        end)()
+
       end
     },
 
@@ -359,8 +438,11 @@ require("lazy").setup({
         -- Quickfix search
         { "<c-q>", function() require("telescope.builtin").quickfix() end },
 
-        -- Changed files
-        { "<Leader>S", function() require("telescope.builtin").git_status() end },
+        -- [git] Changed files
+        { "<Leader>gis", function() require("telescope.builtin").git_status() end },
+
+        -- [git] Change branch
+        { "<Leader>gib", function() require("telescope.builtin").git_branches() end },
 
         -- Resume last telescope window
         { "<Leader>o", function() require("telescope.builtin").resume() end },
@@ -370,6 +452,9 @@ require("lazy").setup({
 
         -- [LSP] References to the current symbol
         { "gr", function() require("telescope.builtin").lsp_references() end },
+
+        -- Keymap search
+        { "g?", function() require("telescope.builtin").keymaps() end },
 
         -- Navigate files
         { "<Leader>fo", function() require("telescope").extensions.file_browser.file_browser({initial_mode = 'normal'}) end },
@@ -515,11 +600,12 @@ require("lazy").setup({
           vim.api.nvim_buf_set_keymap(bufnr, 'n', 'gD', '<cmd>lua vim.lsp.buf.declaration()<CR>', opts)
           vim.api.nvim_buf_set_keymap(bufnr, 'n', 'gd', '<cmd>lua vim.lsp.buf.definition()<CR>', opts)
           vim.api.nvim_buf_set_keymap(bufnr, 'n', 'gi', '<cmd>lua vim.lsp.buf.implementation()<CR>', opts)
+          vim.api.nvim_buf_set_keymap(bufnr, 'n', 'gt', '<cmd>lua vim.lsp.buf.type_definition()<CR>', opts)
+          vim.api.nvim_buf_set_keymap(bufnr, 'n', 'gR', '<cmd>lua vim.lsp.buf.references()<CR>', opts) -- 'gr' is telescope version
+          -- non-"go"-actions
           vim.api.nvim_buf_set_keymap(bufnr, 'n', '<Leader>i', '<cmd>lua vim.lsp.buf.hover()<CR>', opts)
-          vim.api.nvim_buf_set_keymap(bufnr, 'n', '<Leader>D', '<cmd>lua vim.lsp.buf.type_definition()<CR>', opts) -- might as well use gd?
           vim.api.nvim_buf_set_keymap(bufnr, 'n', '<Leader>A', '<cmd>lua vim.lsp.buf.code_action()<CR>', opts)
           vim.api.nvim_buf_set_keymap(bufnr, 'n', '<Leader>R', '<cmd>lua vim.lsp.buf.rename()<CR>', opts)
-          vim.api.nvim_buf_set_keymap(bufnr, 'n', 'gR', '<cmd>lua vim.lsp.buf.references()<CR>', opts)
         end
 
         -- Function to check for compile_commands.json in current or build directory
@@ -540,6 +626,7 @@ require("lazy").setup({
         -- Only setup clangd if compile_commands.json is found
         local compile_commands_dir = find_compile_commands_dir()
         if compile_commands_dir then
+          print("Found compile commands directory: " .. compile_commands_dir)
           vim.lsp.config.clangd = {
             capabilities = capabilities,
             on_attach = on_attach_clangd,
@@ -594,9 +681,17 @@ require("lazy").setup({
   	      options = { theme = "nord" },
           sections = {
             lualine_a = { "mode" },
-            lualine_b = { "branch", "diff", "diagnostics" },
-            lualine_c = { "filename" },
-            lualine_x = { "searchcount", "lsp_status", "encoding", "fileformat", "filetype" },
+            lualine_b = { { "filename", path=1} }, -- path=1 -> relative
+            lualine_c = { "diff", "diagnostics" },
+            lualine_x = { "branch", "lsp_status", "filetype" },
+            lualine_y = { "searchcount", "progress" },
+            lualine_z = { "location" }
+          },
+          inactive_sections = {
+            lualine_a = { },
+            lualine_b = { { "filename", path=1} },
+            lualine_c = { },
+            lualine_x = { "filetype" },
             lualine_y = { "progress" },
             lualine_z = { "location" }
           },
@@ -613,3 +708,10 @@ require("lazy").setup({
 -- Color Scheme
 --------------------------------------------------------------------------------
 vim.cmd("colorscheme vscode")
+
+vim.api.nvim_set_hl(0, "TreesitterContextBottom", { underline = true, sp = "Grey" })
+vim.api.nvim_set_hl(0, "TreesitterContextLineNumberBottom", { underline = true, sp = "Grey" })
+
+-- Highlight trailing whitespaces
+vim.cmd [[highlight ExtraWhitespace ctermbg=red guibg=red]]
+vim.cmd [[match ExtraWhitespace /\s\+$/]]

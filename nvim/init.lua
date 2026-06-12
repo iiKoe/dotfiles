@@ -490,7 +490,6 @@ require("lazy").setup({
     {
       "neovim/nvim-lspconfig",
       config = function()
-        local lspconfig = require("lspconfig")
         local util = require("lspconfig.util")
 
         --
@@ -538,8 +537,8 @@ require("lazy").setup({
 
         -- Only setup clangd if compile_commands.json is found
         local compile_commands_dir = find_compile_commands_dir()
-        if compile_commands then
-          lspconfig.clangd.setup {
+        if compile_commands_dir then
+          vim.lsp.config.clangd = {
             capabilities = capabilities,
             on_attach = on_attach_clangd,
             cmd = {
@@ -552,6 +551,7 @@ require("lazy").setup({
             },
             --root_dir = util.root_pattern("compile_commands.json", ".git"), -- never had this
           }
+          vim.lsp.enable('clangd')
         end
 
         -- Other language servers: TODO

@@ -421,18 +421,22 @@ require("lazy").setup({
   spec = {
 
     -- "Better" highlighting (not lazy loaded)
+    -- Tree-sitter is now builtin (0.12)
+    -- https://samuellawrentz.com/blog/nvim-treesitter-archived-neovim-0-12-migration/
+    -- I do need tree-sitter-cli? Auto TSInstall does not seem to work any
+    -- more, but :TSInstall <xyz> works?
     {
       "nvim-treesitter/nvim-treesitter",
       build = ":TSUpdate", -- ensures parsers are updated on install/update
-      config = function()
-        require("nvim-treesitter.configs").setup({
-          ensure_installed = {
-            "c", "cpp", "vim", "vimdoc", "markdown", "markdown_inline",
-            "llvm", "tablegen", "bash", "python", "query", "tablegen", "yaml",
-          },
-          highlight = { enable = true },
-        })
-      end,
+      -- config = function()
+      --   require("nvim-treesitter.configs").setup({
+      --     ensure_installed = {
+      --       "c", "cpp", "vim", "vimdoc", "markdown", "markdown_inline",
+      --       "llvm", "tablegen", "bash", "python", "query", "tablegen", "yaml",
+      --     },
+      --     highlight = { enable = true },
+      --   })
+      -- end,
     },
 
     -- Context info (e.g., function name) (lazy load on key)
@@ -545,7 +549,7 @@ require("lazy").setup({
       cmd = { "ToggleTerm", "TermExec" },
       keys = {
         { "tt", "<cmd>ToggleTerm<CR>" },
-        { "ff", function() FocusToggleTerm() end }, -- TODO: rethink mappings
+        --{ "ff", function() FocusToggleTerm() end }, -- TODO: rethink mappings
         { "<Leader>r", "<cmd>TermExec cmd='!!'<CR>" }, -- re-run the last command in the terminal
         { "gil", function() FloatingGitLog() end },
         { "gis", function() FloatingGitStatus() end },
@@ -751,6 +755,16 @@ require("lazy").setup({
 
         -- Live grep search
         { "<c-f>", function() require("telescope").extensions.live_grep_args.live_grep_args() end },
+        -- Live grep search starting from the visual selection
+        { "<c-f>", function()
+          -- Save and restore unnamed register to avoid clobbering yy
+          local saved = vim.fn.getreg('"')
+          local saved_type = vim.fn.getregtype('"')
+          vim.cmd('noau normal! "vy')
+          local selection = vim.fn.getreg('v')
+          vim.fn.setreg('"', saved, saved_type)
+          require("telescope").extensions.live_grep_args.live_grep_args({ default_text = selection })
+        end, mode = "v" },
 
         --
         -- These should be project specific (maybe through a callback??)
@@ -1172,10 +1186,14 @@ require("lazy").setup({
 --------------------------------------------------------------------------------
 -- Color Scheme
 --------------------------------------------------------------------------------
-vim.cmd("colorscheme vscode")
 
-vim.api.nvim_set_hl(0, "TreesitterContextBottom", { underline = true, sp = "Grey" })
-vim.api.nvim_set_hl(0, "TreesitterContextLineNumberBottom", { underline = true, sp = "Grey" })
+-- custom colorscheme
+vim.cmd("colorscheme custom_dark")
+
+-- vscode colorscheme
+-- vim.cmd("colorscheme vscode")
+-- vim.api.nvim_set_hl(0, "TreesitterContextBottom", { underline = true, sp = "Grey" })
+-- vim.api.nvim_set_hl(0, "TreesitterContextLineNumberBottom", { underline = true, sp = "Grey" })
 
 -- Highlight trailing whitespaces
 vim.cmd [[highlight ExtraWhitespace ctermbg=red guibg=red]]

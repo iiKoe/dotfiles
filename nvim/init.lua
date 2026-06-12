@@ -211,6 +211,29 @@ require("lazy").setup({
         "Git", "G", "Gdiffsplit", "Gread", "Gwrite", "Ggrep", "GMove",
         "GDelete", "GBrowse",
       },
+      keys = {
+        { "gG", "<cmd>:Git<CR>" },
+        { "gC", "<cmd>:Git commit<CR>" },
+      }
+    },
+
+    -- Git signs and buffer navigation (git changes next to lines etc.).
+    -- Always load it, as it decorates the buffer.
+    {
+      'lewis6991/gitsigns.nvim',
+      config = function()
+        nmap("gn", "<cmd>Gitsigns nav_hunk next<CR>")
+        nmap("gp", "<cmd>Gitsigns nav_hunk prev<CR>")
+
+        nmap("gP", "<cmd>Gitsigns preview_hunk<CR>")
+        vmap("gP", "<cmd>Gitsigns preview_hunk<CR>") -- visual
+
+        nmap("gs", "<cmd>Gitsigns stage_hunk<CR>")
+        vmap("gs", "<cmd>Gitsigns stage_hunk<CR>") -- visual
+
+        nmap("gb", "<cmd>Gitsigns blame_line<CR>")
+        nmap("gB", "<cmd>Gitsigns blame<CR>")
+      end,
     },
 
     -- Diff view (git) (lazy load on commands)
@@ -233,18 +256,6 @@ require("lazy").setup({
             },
           },
         })
-      end,
-    },
-
-    -- Git signs and buffer navigation (git changes next to lines etc.).
-    -- Always load it, as it decorates the buffer.
-    {
-      'lewis6991/gitsigns.nvim',
-      config = function()
-        nmap("gn", "<cmd>Gitsigns nav_hunk next<CR>")
-        nmap("gp", "<cmd>Gitsigns nav_hunk prev<CR>")
-        nmap("gP", "<cmd>Gitsigns preview_hunk<CR>")
-        vmap("gP", "<cmd>Gitsigns preview_hunk<CR>") -- visual
       end,
     },
 

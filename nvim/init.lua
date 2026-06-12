@@ -18,6 +18,11 @@ vim.opt.shiftwidth = 0 -- same as tabstop
 vim.opt.softtabstop = 0 -- same as tabstop
 vim.opt.smarttab = true -- not strictly needed
 
+-- Plugins
+--https://www.notonlycode.org/neovim-lua-config/
+--Config not finished, need to auto load stuff etc
+require('user.plugins')
+
 -- Theme
 vim.cmd("colorscheme vscode")
 --vim.cmd("colorscheme alabaster")
@@ -103,7 +108,11 @@ vmap("<Leader>fm", ":Neoformat<CR>") -- TODO: this is bad with indentation...
 
 -- Search files
 --nmap("<c-p>", ":Telescope find_files<CR>")
-nmap("<c-p>", ":lua require('telescope.builtin').find_files(require('telescope.themes').get_dropdown{previewer=false})<CR>")
+--nmap("<c-p>", ":lua require('telescope.builtin').find_files(require('telescope.themes').get_dropdown{previewer=false})<CR>")
+nmap("<c-p>", ":lua require('telescope.builtin').find_files()<CR>")
+
+-- Navigate buffers
+nmap("<Leader>be", ":lua require('telescope.builtin').buffers({ sort_lastused = true, ignore_current_buffer = false })<CR>")
 
 -- Live grep search
 nmap("<c-f>", ":lua require('telescope.builtin').live_grep()<CR>")
@@ -167,10 +176,6 @@ nmap("<leader>p", ":lua SystemClipboardToggle()<CR>")
 
 -- Copy to system clipboard
 vmap("<leader>c", "\"*y")
-
---https://www.notonlycode.org/neovim-lua-config/
---Config not finished, need to auto load stuff etc
-require('user.plugins')
 
 --- Plugin configurations
 local _, _ = pcall(require, 'autocomplete.setup')

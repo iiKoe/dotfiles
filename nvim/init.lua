@@ -1,15 +1,18 @@
--- Options
+--------------------------------------------------------------------------------
+-- General options
+--------------------------------------------------------------------------------
 vim.g.mapleader = " "
+vim.opt.mouse = 'a'
+vim.o.exrc = true -- Load per-project config (this should now be secure??)
+
+vim.opt.termguicolors = true -- Enable true colors
+vim.opt.number = true -- Enable line numbers
+vim.opt.cursorline = true -- Highlight the current line
+vim.opt.scrolloff = 8 -- Scroll before reaching the end of the buffer
 
 vim.opt.ignorecase = true -- Ignore case in search
 vim.opt.smartcase = true -- Search case sensitive when using an uppercase
 vim.opt.confirm = true -- Instead of failing if a buffer is unsaved, ask
-
-vim.opt.mouse = 'a'
-
-vim.opt.termguicolors = true -- Enable true colors
-
-vim.opt.number = true -- Enable line numbers
 
 -- TAB settings
 vim.opt.expandtab = true
@@ -18,41 +21,10 @@ vim.opt.shiftwidth = 0 -- same as tabstop
 vim.opt.softtabstop = 0 -- same as tabstop
 vim.opt.smarttab = true -- not strictly needed
 
--- Plugins
---https://www.notonlycode.org/neovim-lua-config/
---Config not finished, need to auto load stuff etc
-require('user.plugins')
 
--- Theme
-vim.cmd("colorscheme vscode")
---vim.cmd("colorscheme alabaster")
---vim.g.alabaster_dim_comments = true
-
--- Highlight the current line
-vim.opt.cursorline = true
-
--- Line below the treesitter context (function signature)
-vim.cmd("hi TreesitterContextBottom gui=underline guisp=Grey")
--- Default treesitter context to off (toggle map below)
---vim.cmd("TSContextDisable")
-require'treesitter-context'.setup{
-  enable = false
-}
-
--- TODO: move to plugins.lua
-require'nvim-treesitter.configs'.setup{
-  ensure_installed = {"c", "cpp", "vim", "vimdoc", "markdown", "markdown_inline", "llvm", "tablegen", "bash", "python", "query"},
-  sync_install = true,
-
-  highligh = {
-    enable = true,
-  }
-}
-
--- Scroll before reaching the end of the buffer
-vim.cmd("set scrolloff=8")
-
--- Mappings
+--------------------------------------------------------------------------------
+-- General helper functions
+--------------------------------------------------------------------------------
 local function map(mode, shortcut, command)
   vim.api.nvim_set_keymap(mode, shortcut, command, { noremap = true, silent = true })
 end
@@ -69,21 +41,29 @@ local function vmap(shortcut, command)
   map('v', shortcut, command)
 end
 
+--------------------------------------------------------------------------------
+-- General commands
+--------------------------------------------------------------------------------
+
+-- Change the pwd to the directory containing the current file
+vim.api.nvim_create_user_command('Cwd', 'cd %:h', {})
+
+
+--------------------------------------------------------------------------------
+-- General mappings
+--------------------------------------------------------------------------------
+
 -- Split movement
 nmap("<c-j>", "<c-w>j")
 nmap("<c-k>", "<c-w>k")
 nmap("<c-l>", "<c-w>l")
 nmap("<c-h>", "<c-w>h")
 
--- Misc bindings
---nmap("<Leader>r", ":nohl<CR>") -- disable highlights
-
 -- Tabs
 nmap("H", ":tabp<CR>")
 nmap("L", ":tabn<CR>")
 nmap("<Leader>t", ":tabnew<CR>")
 nmap("<Leader>T", ":tabclose<CR>")
---nmap("<Leader>q", ":tabclose<CR>")
 
 -- Windows
 nmap("<Leader>q", ":close<CR>")
@@ -101,170 +81,464 @@ nmap("K", "<c-u>")
 nmap("<c-y>", "g,")  -- next change
 nmap("<c-u>", "g;")  -- prev change
 
--- NvimTree plugin
-nmap("<Leader>N", ":NvimTreeToggle<CR>")
-
--- Hop (easymotion alternative) movement
-nmap("<Leader>h", ":HopWordCurrentLineBC<CR>") -- Move left
-nmap("<Leader>l", ":HopWordCurrentLineAC<CR>") -- Move right
-nmap("<Leader>j", ":HopLineAC<CR>") -- Move down
-nmap("<Leader>k", ":HopLineBC<CR>") -- Move up
-
--- Formatter
---nmap("<Leader>fm", ":Neoformat<CR>") -- not needed??
--- vmap("<Leader>fm", ":Neoformat<CR>") -- TODO: this is bad with indentation...
---nmap("<Leader>fm", ":lua vim.lsp.buf.format()<CR>")
---vmap("<Leader>fm", ":lua vim.lsp.buf.format()<CR>") -- TODO: why does this not work for a visual selection?
-
--- Search files
---nmap("<c-p>", ":Telescope find_files<CR>")
---nmap("<c-p>", ":lua require('telescope.builtin').find_files(require('telescope.themes').get_dropdown{previewer=false})<CR>")
-nmap("<c-p>", ":lua require('telescope.builtin').find_files()<CR>")
-nmap("<Leader><c-p>", ":lua require('telescope.builtin').find_files({cwd = require('telescope.utils').buffer_dir() })<CR>")
-
--- These should be project specific
-nmap("<Leader><Leader>l", ":lua require('telescope.builtin').find_files({ search_dirs={'llvm/lib','llvm/include'} }) <CR>")
-nmap("<Leader><Leader>c", ":lua require('telescope.builtin').find_files({ search_dirs={'clang/lib','clang/include'} }) <CR>")
-nmap("<Leader><Leader>p", ":lua require('telescope.builtin').find_files({ search_dirs={'llvm/lib', 'llvm/include', 'clang/lib','clang/include'} }) <CR>") -- in
-
--- Navigate files
-nmap("<Leader>fo", ":lua require('telescope').extensions.file_browser.file_browser({initial_mode = 'normal'})<CR>")
-nmap("<Leader>fb", ":lua require('telescope').extensions.file_browser.file_browser({initial_mode = 'normal', path='%:p:h', select_buffer=true})<CR>")
-
--- Create the :Open command that launches the file browser at some location
-vim.api.nvim_create_user_command(
-'Open',
-function(opts)
-  require('telescope').extensions.file_browser.file_browser({
-    initial_mode = 'normal',
-    hide_parent_dir = true, 
-    path=opts.args
-  })
-end,
-{ nargs = 1, complete = 'file'}
-)
-
--- Create the Zoom command that toggles zoom of the current buffer
-vim.api.nvim_create_user_command(
-  'Zoom',
-  function()
-    require('mini.misc').zoom(0,
-    -- same options as nvim_open_win
-    {
-      border = "rounded",
-      title = "Zoom: " .. vim.fn.expand('%'),
-    })
-  end,
-  { desc = 'Toggle zoom of the current buffer' }
-)
--- Map zoom
-nmap("<Leader>z", ":Zoom<CR>")
-
--- Create the :cwd command that changes the pwd to the directory containing the current file
-vim.api.nvim_create_user_command('Cwd', 'cd %:h', {})
-
--- Navigate buffers
-nmap("<Leader>be", ":lua require('telescope.builtin').buffers({ sort_mru = true, ignore_current_buffer = false })<CR>")
-
--- Live grep search
--- nmap("<c-f>", ":lua require('telescope.builtin').live_grep()<CR>")
--- TODO: is the arg verison always just better for me?
-nmap("<c-f>", ":lua require('telescope').extensions.live_grep_args.live_grep_args()<CR>")
-
--- project specific searches
-nmap("<Leader><Leader>fl", ":lua require('telescope').extensions.live_grep_args.live_grep_args({ search_dirs = {'llvm/lib', 'llvm/include'} })<CR>")   -- llvm
-nmap("<Leader><Leader>fc", ":lua require('telescope').extensions.live_grep_args.live_grep_args({ search_dirs = {'clang/lib', 'clang/include'} })<CR>") -- clang
-nmap("<Leader><Leader>fp", ":lua require('telescope').extensions.live_grep_args.live_grep_args({ search_dirs = {'llvm/lib', 'llvm/include', 'clang/lib', 'clang/include'} })<CR>") -- main project files
-
---nmap("<c-f>", ":lua require('telescope.builtin').live_grep({additional_args={-i})<CR>") -- smart case by default??
---nmap("<c-F>", ":lua require('telescope.builtin').live_grep()<CR>") -- case sensitive, smart-case by default??
-
--- Quickfix search
-nmap("<c-q>", ":lua require('telescope.builtin').quickfix()<CR>")
-
--- Changed files
-nmap("<Leader>S", ":lua require('telescope.builtin').git_status()<CR>")
-
--- Resume last telescope window
-nmap("<Leader>o", ":lua require('telescope.builtin').resume()<CR>")
-
--- Diff view
-nmap("<Leader>D", ":DiffviewOpen<CR>")
-
--- Symbols in the current buffer
-nmap("<Leader>s", ":lua require('telescope.builtin').lsp_document_symbols()<CR>")
-
--- References to the current symbol
-nmap("gr", ":lua require('telescope.builtin').lsp_references()<CR>")
-
--- Toggle treesitter context
-nmap("<Leader>C", ":TSContext toggle<CR>")
-
--- Terminal
-vim.keymap.set('t', '<Esc>', [[<C-\><C-n>]]) -- :tnoremap -> exit the terminal with esc
-nmap("<Leader>a", ":ToggleTerm<CR>")
-
--- Repeat the last command in the terminal
-nmap("<Leader>r", ":TermExec cmd='!!'<CR>") -- run the last command in the terminal
-
--- Git
---nmap("<Leader>gg", ":LazyGit<CR>")
-
--- Copy the GitLab url for the current line
-nmap("<Leader>L", ":lua require('git-link.main').copy_line_url()<CR>")
-
--- Git signs (changed lines) next and prev
-nmap("gn", ":Gitsigns nav_hunk next<CR>")
-nmap("gp", ":Gitsigns nav_hunk prev<CR>")
-nmap("gP", ":Gitsigns preview_hunk<CR>")
-vmap("gP", ":Gitsigns preview_hunk<CR>") -- visual
-
--- vim-interesting-words - <Leader>k remap
--- The default keybindings (<Leader> k) conflicts with the default easymotion bindings
-nmap("<leader>m", ":call InterestingWords('n')<CR>")
-vmap("<leader>m", ":call InterestingWords('v')<CR>")
-nmap("<leader>M", ":call UncolorAllWords()<CR>")
-
--- Toggle between paste mode
-local system_clipboard_toggle = false
-function SystemClipboardToggle()
-    if system_clipboard_toggle then
-        system_clipboard_toggle = false
-        vim.cmd("set nopaste")
-        vim.cmd("set clipboard-=unnamedplus")
-        print("VIM clipbard")
-    else
-        system_clipboard_toggle = true
-        vim.cmd("set paste")
-        vim.cmd("set clipboard^=unnamedplus")
-        print("System clipboard")
-    end
-end
-nmap("<leader>p", ":lua SystemClipboardToggle()<CR>")
+-- :tnoremap -> exit the terminal with esc
+vim.keymap.set('t', '<Esc>', [[<C-\><C-n>]])
 
 -- Copy to system clipboard
 vmap("<leader>c", "\"*y")
 
---- Plugin configurations
-local _, _ = pcall(require, 'autocomplete.setup')
+-- Toggle between paste mode
+function TogglePaste()
+  vim.o.paste = not vim.o.paste
+  print("Paste mode: " .. (vim.o.paste and "ON" or "OFF"))
+end
+nmap("<leader>p", ":lua TogglePaste()<CR>")
 
-local _, _ = pcall(require, 'lspconfig')
+--------------------------------------------------------------------------------
+-- Plugins and plugin mappings
+--------------------------------------------------------------------------------
 
-local ok, nvim_tree = pcall(require, 'nvim-tree')
-if ok then
-  nvim_tree.setup {
-    open_on_tab         = true,
-    git = {
-        ignore = false,
+-- Bootstrap lazy.nvim
+-- On Linux in ~/.local/share/nvim/lazy
+local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
+if not vim.uv.fs_stat(lazypath) then -- if we can't find lazy
+  local lazyrepo = "https://github.com/folke/lazy.nvim.git"
+  local out = vim.fn.system({ "git", "clone", "--filter=blob:none", "--branch=stable", lazyrepo, lazypath })
+  if vim.v.shell_error ~= 0 then
+    vim.api.nvim_echo({
+      { "Failed to clone lazy.nvim:\n", "ErrorMsg" },
+      { out, "WarningMsg" },
+      { "\nPress any key to exit..." },
+    }, true, {})
+    vim.fn.getchar()
+    os.exit(1)
+  end
+end
+vim.opt.rtp:prepend(lazypath)
+
+require("lazy").setup({
+  spec = {
+
+    -- "Better" highlighting (not lazy loaded)
+    {
+      "nvim-treesitter/nvim-treesitter",
+      build = ":TSUpdate", -- ensures parsers are updated on install/update
+      config = function()
+        require("nvim-treesitter.configs").setup({
+          ensure_installed = {
+            "c", "cpp", "vim", "vimdoc", "markdown", "markdown_inline",
+            "llvm", "tablegen", "bash", "python", "query", "tablegen",
+          },
+          highlight = { enable = true },
+        })
+      end,
     },
-  }
-end
 
-local ok, hop = pcall(require, 'hop')
-if ok then
-  hop.setup { keys='asdfghjkl;qwertyuiopzxcvbnm' }
-end
+    -- Context info (e.g., function name) (not lazy loaded)
+    {
+      'nvim-treesitter/nvim-treesitter-context',
+      dependencies = { "nvim-treesitter/nvim-treesitter" },
+      config = function()
+        require'treesitter-context'.setup{
+          enable = false, -- disable by default
+        }
+        nmap("<Leader>C", "<cmd>TSContext toggle<CR>") -- toggle context
 
--- Load per-project config (this should now be secure??)
-vim.o.exrc = true
+        -- Line below the treesitter context (function signature)
+        vim.cmd("hi TreesitterContextBottom gui=underline guisp=Grey")
+      end,
+    },
 
+    -- File sidebar (lazy load on command)
+    {
+      "nvim-tree/nvim-tree.lua",
+      cmd = { "NvimTreeToggle", "NvimTreeFocus" }, -- loads when these commands are used
+      dependencies = { "nvim-tree/nvim-web-devicons" }, -- optional, for file icons
+      config = function()
+        require("nvim-tree").setup({
+          -- your nvim-tree config here
+        })
+
+        nmap("<Leader>N", "<cmd>NvimTreeToggle<CR>")
+      end,
+    },
+
+    -- Easymotion-like navigation (lazy load on key)
+    {
+      "smoka7/hop.nvim",
+      version = "*",
+      keys = {
+        { "<leader>h", "<cmd>HopWordCurrentLineBC<CR>" },
+        { "<leader>l", "<cmd>HopWordCurrentLineAC<CR>" },
+        { "<leader>j", "<cmd>HopLineAC<CR>" },
+        { "<leader>k", "<cmd>HopLineBC<CR>" },
+      },
+      config = function()
+        require("hop").setup { keys = "asdfghjkl;qwertyuiopzxcvbnm" }
+      end,
+    },
+
+    -- Fugitive (git) (lazy load on commands)
+    {
+      'tpope/vim-fugitive',
+      cmd = {
+        "Git", "G", "Gdiffsplit", "Gread", "Gwrite", "Ggrep", "GMove",
+        "GDelete", "GBrowse",
+      },
+    },
+
+    -- Diff view (git) (lazy load on commands)
+    {
+      'sindrets/diffview.nvim',
+      cmd = {
+        "DiffviewOpen", "DiffviewClose", "DiffviewToggleFiles",
+        "DiffviewFocusFiles", "DiffviewFileHistory",
+      },
+      config = function()
+        nmap("<Leader>D", "<cmd>DiffviewOpen<CR>")
+      end,
+    },
+
+    -- Git signs and buffer navigation (git changes next to lines etc.).
+    -- Always load it, as it decorates the buffer.
+    {
+      'lewis6991/gitsigns.nvim',
+      config = function()
+        nmap("gn", "<cmd>Gitsigns nav_hunk next<CR>")
+        nmap("gp", "<cmd>Gitsigns nav_hunk prev<CR>")
+        nmap("gP", "<cmd>Gitsigns preview_hunk<CR>")
+        vmap("gP", "<cmd>Gitsigns preview_hunk<CR>") -- visual
+      end,
+    },
+
+    -- Terminal (lazy load on command)
+    {
+      'akinsho/toggleterm.nvim',
+      version = "*",
+      cmd = { "ToggleTerm", "TermExec" },
+      config = function()
+        require("toggleterm").setup({
+          -- config here
+        })
+        nmap("<Leader>a", "<cmd>ToggleTerm<CR>")
+        nmap("<Leader>r", "<cmd>TermExec cmd='!!'<CR>") -- re-run the last command in the terminal
+      end
+    },
+
+    -- Get GitLab url for line (lazy load on key)
+    {
+      "juacker/git-link.nvim",
+      keys = {
+        {
+          "<Leader>L",
+          function() require("git-link.main").copy_line_url() end,
+          desc = "Copy git link",
+          mode = { "n", "x" },
+        },
+      },
+    },
+
+    -- Custom Zoom command (zoom a buffer) using nvim-mini (lazy load on command)
+    {
+      'nvim-mini/mini.misc',
+      version = false,
+
+      cmd = "Zoom", -- load on custom command
+      config = function()
+        -- Create the custom command
+        vim.api.nvim_create_user_command(
+          'Zoom',
+          function()
+            require('mini.misc').zoom(0,
+            -- same options as nvim_open_win
+            {
+              border = "rounded",
+              title = "Zoom: " .. vim.fn.expand('%'),
+            })
+          end,
+          { desc = 'Toggle zoom of the current buffer' }
+        )
+
+        -- Map Zoom
+        nmap("<Leader>z", "<cmd>Zoom<CR>")
+      end,
+    },
+
+    -- Highlight multiple words (lazy load on key)
+    -- Note: this is a vim plugin
+    {
+      'lfv89/vim-interestingwords',
+      init = function()
+        vim.g.interestingWordsDefaultMappings = 0 -- don't load the default bindings
+      end,
+      keys = {
+        { "<leader>m", ":call InterestingWords('n')<CR>", mode = "n", desc = "Mark word (normal)" },
+        { "<leader>m", ":call InterestingWords('v')<CR>", mode = "v", desc = "Mark word (visual)" },
+        { "<leader>M", ":call UncolorAllWords()<CR>", mode = "n", desc = "Uncolor all words" },
+      },
+    },
+
+    -- Telescope (Fuzzy search of many things) (lazy load on key)
+    {
+      'nvim-telescope/telescope.nvim',
+      dependencies = {
+        "nvim-lua/plenary.nvim",
+        'sharkdp/fd', -- better find (TODO: check if this works)
+
+        -- Extensions
+        "nvim-telescope/telescope-live-grep-args.nvim",
+        "nvim-telescope/telescope-file-browser.nvim",
+        {
+          'nvim-telescope/telescope-fzf-native.nvim',
+          build = 'make',
+        },
+
+      },
+
+      cmd = "Open", -- load on custom Open command
+      keys = {
+        -- Search files
+        { "<c-p>", function() require("telescope.builtin").find_files() end },
+        { "<Leader><c-p>", function() require("telescope.builtin").find_files({cwd = require('telescope.utils').buffer_dir() }) end },
+
+        -- Navigate buffers
+        { "<Leader>be", function() require("telescope.builtin").buffers({ sort_mru = true, ignore_current_buffer = false }) end },
+
+        -- Quickfix search
+        { "<c-q>", function() require("telescope.builtin").quickfix() end },
+
+        -- Changed files
+        { "<Leader>S", function() require("telescope.builtin").git_status() end },
+
+        -- Resume last telescope window
+        { "<Leader>o", function() require("telescope.builtin").resume() end },
+
+        -- [LSP] Symbols in the current buffer
+        { "<Leader>s", function() require("telescope.builtin").lsp_document_symbols() end },
+
+        -- [LSP] References to the current symbol
+        { "gr", function() require("telescope.builtin").lsp_references() end },
+
+        -- Navigate files
+        { "<Leader>fo", function() require("telescope").extensions.file_browser.file_browser({initial_mode = 'normal'}) end },
+        { "<Leader>fb", function() require("telescope").extensions.file_browser.file_browser({initial_mode = 'normal', path='%:p:h', select_buffer=true}) end },
+
+        -- Live grep search
+        { "<c-f>", function() require("telescope").extensions.live_grep_args.live_grep_args() end },
+
+        --
+        -- These should be project specific (maybe through a callback??)
+        --
+        { "<Leader><Leader>l", function() require("telescope.builtin").find_files({ search_dirs={'llvm/lib','llvm/include'} }) end },
+        { "<Leader><Leader>c", function() require("telescope.builtin").find_files({ search_dirs={'clang/lib','clang/include'} }) end },
+        { "<Leader><Leader>p", function() require("telescope.builtin").find_files({ search_dirs={'llvm/lib', 'llvm/include', 'clang/lib','clang/include'} }) end },
+
+        -- project specific searches
+        { "<Leader><Leader>fl", function() require("telescope").extensions.live_grep_args.live_grep_args({ search_dirs = {'llvm/lib', 'llvm/include'} }) end },   -- llvm
+        { "<Leader><Leader>fc", function() require("telescope").extensions.live_grep_args.live_grep_args({ search_dirs = {'clang/lib', 'clang/include'} }) end }, -- clang
+        { "<Leader><Leader>fp", function() require("telescope").extensions.live_grep_args.live_grep_args({ search_dirs = {'llvm/lib', 'llvm/include', 'clang/lib', 'clang/include'} }) end }, -- main project files
+      },
+
+      config = function()
+        local telescope = require('telescope')
+
+        -- setup telescope
+        telescope.setup({
+
+          -- Extension config
+          extensions = {
+            live_grep_args = {
+              mappings = {
+                i = {
+                  ["<C-i>"] = require("telescope-live-grep-args.actions").quote_prompt({ postfix = " --iglob " }),
+                },
+              },
+            },
+          },
+        })
+
+        -- load the extension
+        telescope.load_extension('live_grep_args')
+        telescope.load_extension('file_browser')
+        telescope.load_extension('fzf')
+
+        --
+        -- Custom commands based on telescope
+        --
+
+        -- Create the :Open command that launches the file browser at some location
+        vim.api.nvim_create_user_command(
+          'Open',
+          function(opts)
+            require('telescope').extensions.file_browser.file_browser({
+              initial_mode = 'normal',
+              hide_parent_dir = true, 
+              path = opts.args ~= "" and opts.args or vim.fn.expand("%:p:h"),
+            })
+          end,
+          { nargs = "?", complete = 'file'}
+        )
+      end
+    },
+
+    -- Autocomplete (always load)
+    {
+      "hrsh7th/nvim-cmp",
+      dependencies = {
+        "hrsh7th/cmp-nvim-lsp",
+        "hrsh7th/cmp-buffer",
+        "hrsh7th/cmp-path",
+        "hrsh7th/cmp-cmdline",
+        -- "hrsh7th/cmp-vsnip", -- NO SNIPPETS FOR NOW (snippets are also quite slow, so I should lazy load them if I want them)
+        -- "hrsh7th/vim-vsnip", -- NO SNIPPETS FOR NOW
+
+      },
+      config = function()
+        local cmp = require("cmp")
+        cmp.setup({
+          snippet = {
+            -- REQUIRED - you must specify a snippet engine
+            expand = function(args)
+              --vim.fn["vsnip#anonymous"](args.body) -- vsnip -- NO SNIPPETS FOR NOW
+            end,
+          },
+
+          -- Mappings
+          mapping = {
+            ['<c-b>'] = cmp.mapping(cmp.mapping.scroll_docs(-4), { 'i', 'c' }),
+            ['<c-f>'] = cmp.mapping(cmp.mapping.scroll_docs(4), { 'i', 'c' }),
+            ['<c-j>'] = cmp.mapping(cmp.mapping.select_next_item(), { 'i', 'c' }),
+            ['<c-k>'] = cmp.mapping(cmp.mapping.select_prev_item(), { 'i', 'c' }),
+            ['<c-Space>'] = cmp.mapping(cmp.mapping.complete(), { 'i', 'c' }),
+            ['<c-y>'] = cmp.config.disable, -- Specify `cmp.config.disable` if you want to remove the default `<C-y>` mapping.
+            ['<c-e>'] = cmp.mapping({
+                i = cmp.mapping.abort(),
+                c = cmp.mapping.close(),
+            }),
+            ['<CR>'] = cmp.mapping.confirm({ select = true }), -- Set `select` to `false` to only confirm explicitly selected items.
+          },
+
+          -- Sources in order of priority
+          sources = {
+            { name = "nvim_lsp" },
+            -- { name = "vsnip" }, -- NO SNIPPETS FOR NOW
+            { name = "path" },
+            { name = "buffer", keyword_length = 5 }, -- suggest after # chars
+          },
+
+          -- other cmp config...
+        })
+
+        -- Optional: cmdline completion
+        cmp.setup.cmdline(":", {
+          sources = { { name = "cmdline", keyword_length = 4 } }
+        })
+
+      end,
+    },
+
+    {
+      "neovim/nvim-lspconfig",
+      config = function()
+        local lspconfig = require("lspconfig")
+        local util = require("lspconfig.util")
+
+        --
+        -- General LSP Mappings
+        --
+
+        -- LSP keybindings specific for each completer
+        nmap('<space>e', '<cmd>lua vim.diagnostic.open_float()<CR>')
+        nmap('[d', '<cmd>lua vim.diagnostic.goto_prev()<CR>')
+        nmap(']d', '<cmd>lua vim.diagnostic.goto_next()<CR>')
+        nmap('<space>E', '<cmd>lua vim.diagnostic.setloclist()<CR>')
+
+        --
+        -- LSP Language Setup
+        --
+
+        local capabilities = vim.lsp.protocol.make_client_capabilities()
+        local on_attach_clangd = function(client, bufnr)
+          -- Clangd Mappings
+          local opts = { noremap=true, silent=true }
+          vim.api.nvim_buf_set_keymap(bufnr, 'n', 'gD', '<cmd>lua vim.lsp.buf.declaration()<CR>', opts)
+          vim.api.nvim_buf_set_keymap(bufnr, 'n', 'gd', '<cmd>lua vim.lsp.buf.definition()<CR>', opts)
+          vim.api.nvim_buf_set_keymap(bufnr, 'n', 'gi', '<cmd>lua vim.lsp.buf.implementation()<CR>', opts)
+          vim.api.nvim_buf_set_keymap(bufnr, 'n', '<Leader>i', '<cmd>lua vim.lsp.buf.hover()<CR>', opts)
+          vim.api.nvim_buf_set_keymap(bufnr, 'n', '<Leader>D', '<cmd>lua vim.lsp.buf.type_definition()<CR>', opts) -- might as well use gd?
+          vim.api.nvim_buf_set_keymap(bufnr, 'n', '<Leader>A', '<cmd>lua vim.lsp.buf.code_action()<CR>', opts)
+          vim.api.nvim_buf_set_keymap(bufnr, 'n', '<Leader>R', '<cmd>lua vim.lsp.buf.rename()<CR>', opts)
+          vim.api.nvim_buf_set_keymap(bufnr, 'n', 'gR', '<cmd>lua vim.lsp.buf.references()<CR>', opts)
+        end
+
+        -- Function to check for compile_commands.json in current or build directory
+        local function find_compile_commands_dir()
+          local cwd = vim.fn.getcwd()
+          local dirs = {
+            cwd,
+            cwd .. "/build",
+          }
+          for _, dir in ipairs(dirs) do
+            if vim.fn.filereadable(dir .. "/compile_commands.json") == 1 then
+              return dir
+            end
+          end
+          return nil
+        end
+
+        -- Only setup clangd if compile_commands.json is found
+        local compile_commands_dir = find_compile_commands_dir()
+        if compile_commands then
+          lspconfig.clangd.setup {
+            capabilities = capabilities,
+            on_attach = on_attach_clangd,
+            cmd = {
+              'clangd',
+              '--compile-commands-dir=' .. compile_commands_dir ,
+              '--completion-style=detailed',
+              '--clang-tidy=1',
+              '--header-insertion=never',
+              '--enable-config'
+            },
+            --root_dir = util.root_pattern("compile_commands.json", ".git"), -- never had this
+          }
+        end
+
+        -- Other language servers: TODO
+
+      end,
+    },
+
+    -- Color schemes (lazy-load?)
+    'Mofiqul/vscode.nvim',
+    {
+      "navarasu/onedark.nvim",
+      priority = 1000, -- make sure to load this before all the other start plugins
+      config = function()
+        require('onedark').setup {
+          style = 'light',
+          code_style = {
+            comments = 'none'
+          },
+          -- Custom Highlights --
+          colors = {
+            bg0 = "#f2f0e9", -- more "normal"
+            blue = "#2653b5", -- slightly darker blue
+            yellow = "#984001", -- yellow to darker orange
+            fg = "#212229",
+          },
+        }
+        -- Enable theme
+        require('onedark').load()
+      end
+    },
+
+  },
+  -- Configure any other settings here
+  checker = { enabled = false }, -- Don't automatically check for updates
+})
+
+--------------------------------------------------------------------------------
+-- Color Scheme
+--------------------------------------------------------------------------------
+vim.cmd("colorscheme vscode")

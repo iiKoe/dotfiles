@@ -276,6 +276,12 @@ vmap("<Down>", ":m '>+1<CR>gv=gv")   -- move lines down
 -- :tnoremap -> exit the terminal with esc
 vim.keymap.set('t', '<Esc>', [[<C-\><C-n>]])
 
+-- Send a literal <Esc> to the running terminal program (e.g. cursor-agent)
+vim.keymap.set('t', '<C-e>', function()
+  local chan = vim.b[vim.api.nvim_get_current_buf()].terminal_job_id
+  if chan then vim.fn.chansend(chan, '\27') end
+end, { desc = 'Send literal Escape to terminal program' })
+
 -- Smart gf mapping
 vim.keymap.set('n', 'gf', function() SmartGotoFile() end, { noremap = true, silent = true, desc = "Smart goto file" })
 
@@ -288,6 +294,106 @@ vmap("<leader>p", ":<C-u>lua CopyFilePathWithLine()<CR>")
 
 -- Toggle between paste mode
 nmap("<leader>P", ":lua TogglePaste()<CR>")
+
+-- cursor-agent: persistent vertical terminal using the built-in terminal
+-- Supports default args via cursor_agent_args (initially empty).
+ToggleCursorAgent = (function()
+  local buf = nil
+  local win = nil
+  local cursor_agent_args = ""
+
+  local function buf_valid()
+    return buf ~= nil and vim.api.nvim_buf_is_valid(buf)
+  end
+
+  local function win_valid()
+    return win ~= nil and vim.api.nvim_win_is_valid(win)
+  end
+
+  -- Note: global object
+  SendToCursorAgent = function(text)
+    if not buf_valid() then
+      vim.notify("cursor-agent terminal is not open", vim.log.levels.WARN)
+      return
+    end
+    local chan = vim.b[buf].terminal_job_id
+    if chan then
+      vim.fn.chansend(chan, text)
+    end
+    FocusCursorAgent()
+  end
+
+  -- Note: global object
+  FocusCursorAgent = function()
+    if win_valid() then
+      vim.api.nvim_set_current_win(win)
+      vim.cmd("startinsert")
+    else
+      ToggleCursorAgent()
+    end
+  end
+
+  return function(args)
+    if args and args ~= "" then
+      cursor_agent_args = args
+    end
+
+    if win_valid() then
+      -- Terminal is visible: hide it
+      vim.api.nvim_win_hide(win)
+      win = nil
+    elseif buf_valid() then
+      -- Terminal exists but is hidden: open a vertical split and show it
+      vim.cmd("vsplit")
+      win = vim.api.nvim_get_current_win()
+      vim.api.nvim_win_set_buf(win, buf)
+      vim.cmd("startinsert")
+    else
+      -- No terminal yet: create a new buffer, open it in a vertical split,
+      -- then start the terminal in that buffer (avoids converting the shared
+      -- buffer that both splits initially point at)
+      buf = vim.api.nvim_create_buf(false, true)
+      vim.cmd("vsplit")
+      win = vim.api.nvim_get_current_win()
+      vim.api.nvim_win_set_buf(win, buf)
+      local cmd = "cursor-agent"
+      if cursor_agent_args ~= "" then
+        cmd = cmd .. " " .. cursor_agent_args
+      end
+      vim.fn.termopen(cmd, {
+        on_exit = function()
+          vim.schedule(function()
+            --if win_valid() then
+            --  vim.api.nvim_win_close(win, true)
+            --end
+            --if buf_valid() then
+            --  vim.api.nvim_buf_delete(buf, { force = true })
+            --end
+            buf = nil
+            win = nil
+          end)
+        end,
+      })
+      vim.cmd("startinsert")
+    end
+  end
+end)()
+
+vim.api.nvim_create_user_command("CursorAgent", function(opts)
+  ToggleCursorAgent(opts.args ~= "" and opts.args or nil)
+end, { nargs = "?", desc = "Toggle cursor-agent vertical terminal (optional: extra args)" })
+
+function SendSelectionToCursorAgent()
+  local path = vim.fn.expand('%:.')
+  local start_line = vim.fn.line("'<")
+  local end_line = vim.fn.line("'>")
+  local ref = '@' .. path .. ':' .. start_line .. '-' .. end_line
+  SendToCursorAgent(ref)
+end
+
+nmap("<Leader>cU", ":lua ToggleCursorAgent()<CR>")
+vmap("<Leader>cu", ":lua SendSelectionToCursorAgent()<CR>")
+nmap("<Leader>cu", ":lua FocusCursorAgent()<CR>")
 
 --------------------------------------------------------------------------------
 -- Plugins and plugin mappings
@@ -777,6 +883,12 @@ require("lazy").setup({
       },
       config = function()
         require("codecompanion").setup({
+          -- cursor support, comment out adapter to disable
+          -- adapters = {
+          --   cursor_cli = function()
+          --     return require("codecompanion.adapters").extend("cursor_cli", {})
+          --   end,
+          -- },
           prompt_library = {
             markdown = {
               dirs = {
@@ -784,23 +896,43 @@ require("lazy").setup({
               },
             },
           },
+          ------------
+          -- Cursor --
+          ------------
+          -- strategies = {
+          --   chat = {
+          --     adapter = {
+          --       name = "cursor_cli",
+          --       model = "claude-sonnet-4-6",
+          --     },
+          --   },
+          --   inline = {
+          --     adapter = false, -- Disabled: cursor-cli doesn't support inline
+          --   },
+          --   cmd = {
+          --     adapter = false, -- Disabled: cursor-cli doesn't support cmd (I think)
+          --   },
+          -- },
+          -------------
+          -- Copilot --
+          -------------
           strategies = {
             chat = {
               adapter = {
                 name = "copilot",
-                model = "claude-sonnet-4.5",
+                model = "claude-sonnet-4.6",
               },
             },
             inline = {
               adapter = {
                 name = "copilot",
-                model = "claude-sonnet-4.5",
+                model = "claude-sonnet-4.6",
               },
             },
             cmd = {
               adapter = {
                 name = "copilot",
-                model = "claude-sonnet-4.5",
+                model = "claude-sonnet-4.6",
               },
             },
           },
@@ -1048,3 +1180,8 @@ vim.api.nvim_set_hl(0, "TreesitterContextLineNumberBottom", { underline = true, 
 -- Highlight trailing whitespaces
 vim.cmd [[highlight ExtraWhitespace ctermbg=red guibg=red]]
 vim.cmd [[match ExtraWhitespace /\s\+$/]]
+
+-- Disable trailing whitespace highlighting in terminal buffers
+vim.api.nvim_create_autocmd("TermOpen", {
+  callback = function() vim.fn.clearmatches() end,
+})

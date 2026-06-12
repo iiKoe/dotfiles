@@ -41,6 +41,35 @@ local function vmap(shortcut, command)
   map('v', shortcut, command)
 end
 
+function TogglePaste()
+  vim.o.paste = not vim.o.paste
+  print("Paste mode: " .. (vim.o.paste and "ON" or "OFF"))
+end
+
+local function ToggleDiffView()
+  for tab_idx, tab in ipairs(vim.api.nvim_list_tabpages()) do
+    local ok, wins = pcall(vim.api.nvim_tabpage_list_wins, tab)
+    if ok then
+      for _, win in ipairs(wins) do
+        local buf = vim.api.nvim_win_get_buf(win)
+        local ft = vim.api.nvim_get_option_value("filetype", { buf = buf })
+        if ft == "DiffviewFiles" then
+          -- If we're not on the Diffview tab, go to it
+          if tab ~= vim.api.nvim_get_current_tabpage() then
+            vim.api.nvim_set_current_tabpage(tab)
+          else
+            -- If we're already on it, close Diffview
+            vim.cmd("DiffviewClose")
+          end
+          return
+        end
+      end
+    end
+  end
+  -- If no Diffview tab is open, open it
+  vim.cmd("DiffviewOpen")
+end
+
 --------------------------------------------------------------------------------
 -- General commands
 --------------------------------------------------------------------------------
@@ -88,10 +117,6 @@ vim.keymap.set('t', '<Esc>', [[<C-\><C-n>]])
 vmap("<leader>c", "\"*y")
 
 -- Toggle between paste mode
-function TogglePaste()
-  vim.o.paste = not vim.o.paste
-  print("Paste mode: " .. (vim.o.paste and "ON" or "OFF"))
-end
 nmap("<leader>p", ":lua TogglePaste()<CR>")
 
 --------------------------------------------------------------------------------
@@ -153,13 +178,14 @@ require("lazy").setup({
     {
       "nvim-tree/nvim-tree.lua",
       cmd = { "NvimTreeToggle", "NvimTreeFocus" }, -- loads when these commands are used
+      keys = {
+        { "<Leader>N", "<cmd>NvimTreeToggle<CR>" },
+      },
       dependencies = { "nvim-tree/nvim-web-devicons" }, -- optional, for file icons
       config = function()
         require("nvim-tree").setup({
           -- your nvim-tree config here
         })
-
-        nmap("<Leader>N", "<cmd>NvimTreeToggle<CR>")
       end,
     },
 
@@ -194,8 +220,19 @@ require("lazy").setup({
         "DiffviewOpen", "DiffviewClose", "DiffviewToggleFiles",
         "DiffviewFocusFiles", "DiffviewFileHistory",
       },
+      keys = {
+        { "<Leader>D", ToggleDiffView },
+      },
       config = function()
-        nmap("<Leader>D", "<cmd>DiffviewOpen<CR>")
+        -- config
+        require("diffview").setup({
+          keymaps = {
+            file_panel = {
+              ["L"] = false, -- Unmap
+              { "n", "<tab>", require("diffview.config").actions.open_commit_log, { desc = "Open the commit log panel" } },
+            },
+          },
+        })
       end,
     },
 
@@ -216,12 +253,14 @@ require("lazy").setup({
       'akinsho/toggleterm.nvim',
       version = "*",
       cmd = { "ToggleTerm", "TermExec" },
+      keys = {
+        { "<Leader>a", "<cmd>ToggleTerm<CR>" },
+        { "<Leader>r", "<cmd>TermExec cmd='!!'<CR>" }, -- re-run the last command in the terminal
+      },
       config = function()
         require("toggleterm").setup({
           -- config here
         })
-        nmap("<Leader>a", "<cmd>ToggleTerm<CR>")
-        nmap("<Leader>r", "<cmd>TermExec cmd='!!'<CR>") -- re-run the last command in the terminal
       end
     },
 
@@ -244,6 +283,9 @@ require("lazy").setup({
       version = false,
 
       cmd = "Zoom", -- load on custom command
+      keys = {
+        { "<Leader>z", "<cmd>Zoom<CR>" },
+      },
       config = function()
         -- Create the custom command
         vim.api.nvim_create_user_command(
@@ -258,9 +300,6 @@ require("lazy").setup({
           end,
           { desc = 'Toggle zoom of the current buffer' }
         )
-
-        -- Map Zoom
-        nmap("<Leader>z", "<cmd>Zoom<CR>")
       end,
     },
 

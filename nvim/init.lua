@@ -13,16 +13,29 @@ vim.opt.number = true -- Enable line numbers
 
 -- TAB settings
 vim.opt.expandtab = true
-vim.opt.tabstop = 4
-vim.opt.shiftwidth = 4
-vim.opt.softtabstop = 4
+vim.opt.tabstop = 2
+vim.opt.shiftwidth = 0 -- same as tabstop
+vim.opt.softtabstop = 0 -- same as tabstop
 vim.opt.smarttab = true -- not strictly needed
 
 -- Theme
-vim.cmd("colorscheme onehalfdark")
+vim.cmd("colorscheme vscode")
+--vim.cmd("colorscheme alabaster")
+--vim.g.alabaster_dim_comments = true
 
 -- Highlight the current line
 vim.opt.cursorline = true
+
+-- Line below the treesitter context (function signature)
+vim.cmd("hi TreesitterContextBottom gui=underline guisp=Grey")
+-- Default treesitter context to off (toggle map below)
+--vim.cmd("TSContextDisable")
+require'treesitter-context'.setup{
+  enable = false
+}
+
+-- Scroll before reaching the end of the buffer
+vim.cmd("set scrolloff=8")
 
 -- Mappings
 local function map(mode, shortcut, command)
@@ -48,21 +61,30 @@ nmap("<c-l>", "<c-w>l")
 nmap("<c-h>", "<c-w>h")
 
 -- Misc bindings
-nmap("<Leader>r", ":nohl<CR>") -- disable highlights
+--nmap("<Leader>r", ":nohl<CR>") -- disable highlights
 
 -- Tabs
 nmap("H", ":tabn<CR>")
 nmap("L", ":tabp<CR>")
 nmap("<Leader>t", ":tabnew<CR>")
-nmap("<Leader>q", ":tabclose<CR>")
+nmap("<Leader>T", ":tabclose<CR>")
+--nmap("<Leader>q", ":tabclose<CR>")
+
+-- Windows
+nmap("<Leader>q", ":close<CR>")
+nmap("<Leader>Q", ":tabonly | only<CR>")
 
 -- Splits
-nmap("<Leader>v", ":split<CR>")
-nmap("<Leader>b", ":vsplit<CR>")
+nmap("<Leader>v", ":vsplit<CR>")
+nmap("<Leader>x", ":split<CR>")
 
 -- Big steps
 nmap("J", "<c-d>")
 nmap("K", "<c-u>")
+
+-- Previous and next in change list
+nmap("<c-y>", "g,")  -- next change
+nmap("<c-u>", "g;")  -- prev change
 
 -- NvimTree plugin
 nmap("<Leader>N", ":NvimTreeToggle<CR>")
@@ -75,10 +97,56 @@ nmap("<Leader>k", ":HopLineBC<CR>") -- Move up
 
 -- Formatter
 nmap("<Leader>fm", ":Neoformat<CR>")
-vmap("<Leader>fm", ":Neoformat<CR>")
+vmap("<Leader>fm", ":Neoformat<CR>") -- TODO: this is bad with indentation...
+--nmap("<Leader>fm", ":lua vim.lsp.buf.format()<CR>")
+--vmap("<Leader>fm", ":lua vim.lsp.buf.format()<CR>") -- TODO: why does this not work for a visual selection?
+
+-- Search files
+--nmap("<c-p>", ":Telescope find_files<CR>")
+nmap("<c-p>", ":lua require('telescope.builtin').find_files(require('telescope.themes').get_dropdown{previewer=false})<CR>")
+
+-- Live grep search
+nmap("<c-f>", ":lua require('telescope.builtin').live_grep()<CR>")
+--nmap("<c-f>", ":lua require('telescope.builtin').live_grep({additional_args={-i})<CR>") -- smart case by default??
+--nmap("<c-F>", ":lua require('telescope.builtin').live_grep()<CR>") -- case sensitive, smart-case by default??
+
+-- Quickfix search
+nmap("<c-q>", ":lua require('telescope.builtin').quickfix()<CR>")
+
+-- Changed files
+nmap("<Leader>S", ":lua require('telescope.builtin').git_status()<CR>")
+
+-- Resume last telescope window
+nmap("<Leader>o", ":lua require('telescope.builtin').resume()<CR>")
+
+-- Diff view
+nmap("<Leader>D", ":DiffviewOpen<CR>")
+
+-- Symbols in the current buffer
+nmap("<Leader>s", ":lua require('telescope.builtin').lsp_document_symbols()<CR>")
+
+-- References to the current symbol
+nmap("gr", ":lua require('telescope.builtin').lsp_references()<CR>")
+
+-- Toggle treesitter context
+nmap("<Leader>C", ":TSContextToggle<CR>")
+
+-- Terminal
+vim.keymap.set('t', '<Esc>', [[<C-\><C-n>]]) -- :tnoremap -> exit the terminal with esc
+nmap("<Leader>a", ":ToggleTerm<CR>")
+
+-- Repeat the last command in the terminal
+nmap("<Leader>r", ":TermExec cmd='!!'<CR>") -- run the last command in the terminal
 
 -- Git
-nmap("<Leader>gg", ":LazyGit<CR>")
+--nmap("<Leader>gg", ":LazyGit<CR>")
+
+-- Copy the GitLab url for the current line
+nmap("<Leader>L", ":lua require('git-link.main').copy_line_url()<CR>")
+
+-- Git signs (changed lines) next and prev
+nmap("gn", ":Gitsigns nav_hunk next<CR>")
+nmap("gp", ":Gitsigns nav_hunk prev<CR>")
 
 -- Toggle between paste mode
 local system_clipboard_toggle = false
@@ -97,6 +165,9 @@ function SystemClipboardToggle()
 end
 nmap("<leader>p", ":lua SystemClipboardToggle()<CR>")
 
+-- Copy to system clipboard
+vmap("<leader>c", "\"*y")
+
 --https://www.notonlycode.org/neovim-lua-config/
 --Config not finished, need to auto load stuff etc
 require('user.plugins')
@@ -109,7 +180,6 @@ local _, _ = pcall(require, 'lspconfig')
 local ok, nvim_tree = pcall(require, 'nvim-tree')
 if ok then
   nvim_tree.setup {
-    open_on_setup       = false,
     open_on_tab         = true,
     git = {
         ignore = false,
@@ -121,4 +191,7 @@ local ok, hop = pcall(require, 'hop')
 if ok then
   hop.setup { keys='asdfghjkl;qwertyuiopzxcvbnm' }
 end
+
+-- Load per-project config (this should now be secure??)
+vim.o.exrc = true
 

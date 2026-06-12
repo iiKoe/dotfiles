@@ -5,6 +5,7 @@ local install_path = fn.stdpath('data')..'/site/pack/packer/start/packer.nvim'
 if fn.empty(fn.glob(install_path)) > 0 then
   PACKER_BOOTSTRAP = fn.system({'git', 'clone', '--depth', '1', 'https://github.com/wbthomason/packer.nvim', install_path})
   print("Installing packer close and reopen Neovim...")
+  return
 end
 
 -- Autocommand that reloads neovim whenever you save the plugins.lua file
@@ -49,38 +50,79 @@ return packer.startup(function(use)
 
   -- Autocomplete
   use 'neovim/nvim-lspconfig' -- Collection of configurations for the built-in LSP client
-  use 'williamboman/nvim-lsp-installer' -- A installer for LSP servers
+  --use 'williamboman/nvim-lsp-installer' -- A installer for LSP servers
   --use 'glepnir/lspsaga.nvim' -- A LSP plugin for a UI
-  use 'hrsh7th/cmp-nvim-lsp'
+  use 'hrsh7th/cmp-nvim-lsp' -- TODO: do I need this?
+  use 'hrsh7th/nvim-cmp'
   use 'hrsh7th/cmp-buffer'
   use 'hrsh7th/cmp-path'
   use 'hrsh7th/cmp-cmdline'
-  use 'hrsh7th/nvim-cmp'
 
-  use 'hrsh7th/vim-vsnip'
-  use 'hrsh7th/cmp-vsnip'
+  --use 'hrsh7th/vim-vsnip'
+  --use 'hrsh7th/cmp-vsnip'
 
-  use 'L3MON4D3/LuaSnip'
-  use 'saadparwaiz1/cmp_luasnip'
+  --use 'L3MON4D3/LuaSnip'
+  --use 'saadparwaiz1/cmp_luasnip'
+  
+  -- Treesitter
+  use 'nvim-treesitter/nvim-treesitter'
+
+  -- Context info (e.g., function name)
+  use 'nvim-treesitter/nvim-treesitter-context'
 
   -- Code formatting
   use 'sbdchd/neoformat'
 
   -- Easymotion
   use {
-    'phaazon/hop.nvim',
-    branch = 'v1', -- optional but strongly recommended
+    'smoka7/hop.nvim',
+    --branch = 'v1', -- optional but strongly recommended
     --config = function()
     --  -- you can configure Hop the way you like here; see :h hop-config
     --  require'hop'.setup { keys='asdfghjkl;qwertyuiopzxcvbnm' }
     --end
   }
 
+  use {
+      'nvim-telescope/telescope.nvim',
+      tag = '0.1.8',
+      requires = { {'nvim-lua/plenary.nvim'} }
+  }
+
+  -- Better find (for telescope)
+  use 'sharkdp/fd'
+
   -- Bufexplorer
   use 'jlanzarotta/bufexplorer'
 
-  -- Easyvim popup
-  use 'kdheepak/lazygit.nvim'
+  -- Fugitive (git)
+  use 'tpope/vim-fugitive'
+
+  -- Diff view (git)
+  use 'sindrets/diffview.nvim'
+
+  -- gitsigns (git changes next to lines etc.)
+  use 'lewis6991/gitsigns.nvim'
+
+  -- Terminal
+  use {
+    "akinsho/toggleterm.nvim",
+    tag = '*',
+    config = function()
+      require("toggleterm").setup()
+    end
+  }
+
+  -- Get GitLab url for line
+  use 'juacker/git-link.nvim'
+
+  -- Highlight multiple words
+  -- Note: this is a vim plugin
+  use 'lfv89/vim-interestingwords'
+
+  -- Colorscheme
+  use 'Mofiqul/vscode.nvim'
+  use 'p00f/alabaster.nvim'
 
   -- Automatically set up your configuration after cloning packer.nvim
   -- Put this at the end after all plugins

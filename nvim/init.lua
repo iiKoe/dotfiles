@@ -214,6 +214,8 @@ require("lazy").setup({
       keys = {
         { "gG", "<cmd>:Git<CR>" },
         { "gC", "<cmd>:Git commit<CR>" },
+        { "gS", "<cmd>:Git status<CR>" },
+        { "gL", "<cmd>:Git log -n 20<CR>" }, -- opening the entire log is not a good fit, use the terminal
       }
     },
 

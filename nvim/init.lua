@@ -48,18 +48,35 @@ function TogglePaste()
   print("Paste mode: " .. (vim.o.paste and "ON" or "OFF"))
 end
 
-function CopyFilePathWithLine()
+-- Returns "file:line" (normal mode) or "file:start-end" (visual range).
+-- When called from a visual mapping, pass visual=true so the '< and '> marks
+-- of the current selection are used; otherwise the cursor line is used.
+local function GetFilePathWithLine(visual)
   local filepath = vim.fn.expand('%:~:.')
-  local start_line = vim.fn.line("'<")
-  local end_line = vim.fn.line("'>")
+  if filepath == '' then
+    return nil
+  end
 
-  local path_with_line
-  if start_line == end_line or start_line == 0 then
-    -- Single line or no visual selection
-    path_with_line = filepath .. ':' .. vim.fn.line('.')
-  else
-    -- Visual range
-    path_with_line = filepath .. ':' .. start_line .. '-' .. end_line
+  if visual then
+    local start_line = vim.fn.line("'<")
+    local end_line = vim.fn.line("'>")
+    if start_line ~= 0 and start_line ~= end_line then
+      return filepath .. ':' .. start_line .. '-' .. end_line
+    end
+    if start_line ~= 0 then
+      return filepath .. ':' .. start_line
+    end
+  end
+
+  return filepath .. ':' .. vim.fn.line('.')
+end
+
+-- Copy "file:line(s)" to the unnamed and system clipboard
+function CopyFilePathWithLine(visual)
+  local path_with_line = GetFilePathWithLine(visual)
+  if not path_with_line then
+    vim.notify('No file in current buffer', vim.log.levels.WARN)
+    return
   end
 
   vim.fn.setreg('"', path_with_line)  -- vim clipboard
@@ -306,7 +323,7 @@ vmap("<leader>C", "\"*y")
 
 -- Copy current file path with line number
 nmap("<leader>p", ":lua CopyFilePathWithLine()<CR>")
-vmap("<leader>p", ":<C-u>lua CopyFilePathWithLine()<CR>")
+vmap("<leader>p", ":<C-u>lua CopyFilePathWithLine(true)<CR>")
 
 -- Toggle between paste mode
 nmap("<leader>P", ":lua TogglePaste()<CR>")

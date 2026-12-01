@@ -285,6 +285,22 @@ end, { desc = 'Send literal Escape to terminal program' })
 -- Smart gf mapping
 vim.keymap.set('n', 'gf', function() SmartGotoFile() end, { noremap = true, silent = true, desc = "Smart goto file" })
 
+-- WSL clipboard management
+if vim.fn.has('wsl') == 1 and vim.fn.executable('win32yank.exe') == 1 then
+  vim.g.clipboard = {
+    name = "win32yank",
+    copy = {
+      ["+"] = "win32yank.exe -i --crlf",
+      ["*"] = "win32yank.exe -i --crlf",
+    },
+    paste = {
+      ["+"] = "win32yank.exe -o --lf",
+      ["*"] = "win32yank.exe -o --lf",
+    },
+    cache_enabled = 0,
+  }
+end
+-- END
 -- Copy to system clipboard
 vmap("<leader>C", "\"*y")
 
@@ -429,13 +445,11 @@ require("lazy").setup({
       "nvim-treesitter/nvim-treesitter",
       build = ":TSUpdate", -- ensures parsers are updated on install/update
       -- config = function()
-      --   require("nvim-treesitter.configs").setup({
-      --     ensure_installed = {
-      --       "c", "cpp", "vim", "vimdoc", "markdown", "markdown_inline",
-      --       "llvm", "tablegen", "bash", "python", "query", "tablegen", "yaml",
-      --     },
-      --     highlight = { enable = true },
-      --   })
+      -- 	require('nvim-treesitter').install {
+      --       'lua', 'c', 'cpp', 'vim', 'vimdoc',
+      --       'markdown', 'markdown_inline', 'llvm',
+      --       'tablegen', 'bash', 'python', 'query', 'yaml',
+      --   }
       -- end,
     },
 

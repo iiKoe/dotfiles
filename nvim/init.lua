@@ -584,6 +584,9 @@ require("lazy").setup({
         { "<Leader>r", "<cmd>TermExec cmd='!!'<CR>" }, -- re-run the last command in the terminal
         { "gil", function() FloatingGitLog() end },
         { "gis", function() FloatingGitStatus() end },
+        { "gig", function() FloatingLazyGit() end },
+        { "<Leader>fO", function() FloatingLF() end }, -- lf in the nvim cwd
+        { "<Leader>fB", function() FloatingLF(vim.fn.expand("%:p:h")) end }, -- lf in the current file's directory
       },
       config = function()
         require("toggleterm").setup({
@@ -610,6 +613,46 @@ require("lazy").setup({
             close_on_exit = true,
           })
           git_log_term:toggle()
+        end
+
+        -- Create a floating lazygit window
+        function FloatingLazyGit()
+          local Terminal = require("toggleterm.terminal").Terminal
+          local git_log_term = Terminal:new({
+            cmd = "lazygit",
+            direction = "float",
+            close_on_exit = true,
+          })
+          git_log_term:toggle()
+        end
+
+        -- Create a floating lf file picker starting in `dir` if provided (and correct) and cwd otherwise
+        function FloatingLF(dir)
+          if dir and vim.fn.isdirectory(dir) == 0 then dir = nil end
+          local Terminal = require("toggleterm.terminal").Terminal
+          local origin_win = vim.api.nvim_get_current_win()
+          local selection = vim.fn.tempname()
+          local lf_term = Terminal:new({
+            cmd = "lf -command 'map <enter> open' -selection-path " .. vim.fn.shellescape(selection),
+            dir = dir,
+            direction = "float",
+            close_on_exit = true,
+            on_exit = function()
+              -- Scheduled so it runs after toggleterm has closed the float
+              vim.schedule(function()
+                if vim.fn.filereadable(selection) == 0 then return end
+                local files = vim.fn.readfile(selection)
+                vim.fn.delete(selection) -- delete tmp file
+                if vim.api.nvim_win_is_valid(origin_win) then
+                  vim.api.nvim_set_current_win(origin_win)
+                end
+                for _, file in ipairs(files) do
+                  vim.cmd.edit(vim.fn.fnameescape(file))
+                end
+              end)
+            end,
+          })
+          lf_term:toggle()
         end
 
         -- Toggle focus on ToggleTerm (with closure for state)

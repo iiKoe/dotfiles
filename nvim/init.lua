@@ -24,6 +24,9 @@ vim.opt.smarttab = true -- not strictly needed
 -- Open splits in the right
 vim.opt.splitright = true
 
+-- Always show the sign column (prevents text shifting when signs appear/disappear)
+vim.opt.signcolumn = "yes"
+
 --------------------------------------------------------------------------------
 -- General helper functions
 --------------------------------------------------------------------------------

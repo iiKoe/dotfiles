@@ -1,6 +1,47 @@
 -- custom_dark.lua
--- A low-noise dark colorscheme
+-- A low-noise dark colorscheme designed for dyslexic programmers.
+-- Dark counterpart of custom_light.lua: same 4-hue mapping, same rules
+-- (no italics, quiet punctuation, near-fg functions).
 -- (AI generated)
+--
+--   [background] Warm (amber-tinted) backgrounds reduce visual stress for
+--   readers with Scotopic Sensitivity Syndrome, which co-occurs with dyslexia
+--   at high rates (Irlen 1991; Evans & Joseph 2002; BDA Style Guide 2018).
+--   Blue/cool-tinted backgrounds are specifically associated with higher visual
+--   stress. A dark warm charcoal keeps the dark-mode feel while eliminating
+--   the cold-tint stress trigger. Pure black is also avoided: it produces
+--   halation (glowing-edge artefacts around light text) for many dyslexic
+--   readers. The chosen bg sits between the two extremes.
+--
+--   [temperature match] Using a warm bg AND a warm fg (both in the orange/tan
+--   family) puts the two primaries in the same colour temperature zone.
+--   This gives letters a natural "pop" without a harsh luminance ratio.
+--   Main text achieves ~13:1 contrast against bg; syntax accents stay above
+--   6:1. The warmth of the bg makes the contrast feel comfortable rather than
+--   glaring, which is the key difference from a neutral dark grey.
+--
+--   [no italics] Italic letterforms alter character shapes and increase
+--   decoding effort for dyslexic readers (BDA Style Guide 2018; Rello &
+--   Bigham, ACM ASSETS 2017). No highlight group in this theme uses italic,
+--   including comments. The only emphasis used is bold, which does not
+--   distort letter shapes.
+--
+--   [4 hues] Limiting the syntax palette reduces colour-based cognitive load
+--   and avoids confusion between hues. All accents are muted/desaturated to
+--   prevent simultaneous-contrast "vibration" that worsens visual crowding.
+--   Hue assignments: blue (~202°) = keywords, amber (~32°) = types,
+--   olive (~61°) = strings, terra (~4°) = numbers/literals.
+--
+--   [strings as warm olive] Strings use a warm yellow-olive (~61° hue) rather
+--   than a cool green. Warm accents sit comfortably against the warm bg and
+--   avoid the visual tension that a cool hue creates in an otherwise warm
+--   palette. The olive hue is far enough from amber (~29° separation) to be
+--   clearly distinguishable.
+--
+--   [functions near-fg] In LLVM/C++ code, member call chains dominate:
+--   inst->getParent()->getModule()->getContext(). A bright accent on every
+--   method name floods the visual field. fg_bright is subtly elevated above
+--   plain fg — distinct enough to identify functions without becoming noise.
 
 vim.cmd("highlight clear")
 if vim.g.syntax_on then vim.cmd("syntax reset") end

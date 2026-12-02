@@ -1266,19 +1266,24 @@ require("lazy").setup({
 -- Color Scheme
 --------------------------------------------------------------------------------
 
--- custom colorscheme
-vim.cmd("colorscheme custom_dark")
+-- Highlight trailing whitespaces (re-applied on every colorscheme change)
+vim.api.nvim_create_autocmd("ColorScheme", {
+  callback = function()
+    vim.cmd [[highlight ExtraWhitespace ctermbg=red guibg=red]]
+  end,
+})
 
--- vscode colorscheme
--- vim.cmd("colorscheme vscode")
--- vim.api.nvim_set_hl(0, "TreesitterContextBottom", { underline = true, sp = "Grey" })
--- vim.api.nvim_set_hl(0, "TreesitterContextLineNumberBottom", { underline = true, sp = "Grey" })
-
--- Highlight trailing whitespaces
-vim.cmd [[highlight ExtraWhitespace ctermbg=red guibg=red]]
 vim.cmd [[match ExtraWhitespace /\s\+$/]]
 
 -- Disable trailing whitespace highlighting in terminal buffers
 vim.api.nvim_create_autocmd("TermOpen", {
   callback = function() vim.fn.clearmatches() end,
 })
+
+-- custom colorscheme
+vim.cmd("colorscheme custom_dark")
+
+-- Switch between the custom light and dark colorschemes
+vim.api.nvim_create_user_command('Light', 'colorscheme custom_light', { desc = 'Switch to the custom_light colorscheme' })
+vim.api.nvim_create_user_command('Dark', 'colorscheme custom_dark', { desc = 'Switch to the custom_dark colorscheme' })
+

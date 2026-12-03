@@ -74,6 +74,17 @@ local function GetFilePathWithLine(visual)
   return filepath .. ':' .. vim.fn.line('.')
 end
 
+-- Returns "file:start-end" for the active visual selection. Unlike
+-- GetFilePathWithLine(true), this works in Lua mappings, which run before the
+-- '< and '> marks of the current selection are set.
+local function GetSelectionRef()
+  local start_line, end_line = vim.fn.line('v'), vim.fn.line('.')
+  if start_line > end_line then
+    start_line, end_line = end_line, start_line
+  end
+  return vim.fn.expand('%:.') .. ':' .. start_line .. '-' .. end_line
+end
+
 -- Copy "file:line(s)" to the unnamed and system clipboard
 function CopyFilePathWithLine(visual)
   local path_with_line = GetFilePathWithLine(visual)
@@ -111,11 +122,11 @@ local function ToggleDiffView()
   vim.cmd("DiffviewOpen")
 end
 
--- Smart gf for toggleterm: opens files in the previous window
+-- Smart gf for terminals: opens files in the previous window
 local function SmartGotoFile()
-  local is_toggleterm = vim.bo.filetype == "toggleterm"
+  local is_terminal = vim.bo.buftype == "terminal"
 
-  if not is_toggleterm then
+  if not is_terminal then
     vim.cmd("normal! gf") -- forward to gf
     return
   end
@@ -266,8 +277,8 @@ nmap("<c-h>", "<c-w>h")
 -- Tabs
 nmap("H", ":tabp<CR>")
 nmap("L", ":tabn<CR>")
-nmap("<Leader>t", ":tabnew<CR>")
-nmap("<Leader>T", ":tabclose<CR>")
+nmap("<Leader>To", ":tabnew<CR>")
+nmap("<Leader>Tc", ":tabclose<CR>")
 
 -- Windows
 nmap("<Leader>q", ":close<CR>")
@@ -292,15 +303,6 @@ vmap("<Right>", ">gv")  -- shift right and reselect
 -- Move blocks of code using up/down arrows
 vmap("<Up>", ":m '<-2<CR>gv=gv")     -- move lines up
 vmap("<Down>", ":m '>+1<CR>gv=gv")   -- move lines down
-
--- :tnoremap -> exit the terminal with esc
-vim.keymap.set('t', '<Esc>', [[<C-\><C-n>]])
-
--- Send a literal <Esc> to the running terminal program (e.g. cursor-agent)
-vim.keymap.set('t', '<C-e>', function()
-  local chan = vim.b[vim.api.nvim_get_current_buf()].terminal_job_id
-  if chan then vim.fn.chansend(chan, '\27') end
-end, { desc = 'Send literal Escape to terminal program' })
 
 -- Smart gf mapping
 vim.keymap.set('n', 'gf', function() SmartGotoFile() end, { noremap = true, silent = true, desc = "Smart goto file" })
@@ -331,109 +333,32 @@ vmap("<leader>p", ":<C-u>lua CopyFilePathWithLine(true)<CR>")
 -- Toggle between paste mode
 nmap("<leader>P", ":lua TogglePaste()<CR>")
 
--- cursor-agent: persistent vertical terminal using the built-in terminal
--- Supports default args via cursor_agent_args (initially empty).
-ToggleCursorAgent = (function()
-  local buf = nil
-  local win = nil
-  local cursor_agent_args = ""
-
-  local function buf_valid()
-    return buf ~= nil and vim.api.nvim_buf_is_valid(buf)
-  end
-
-  local function win_valid()
-    return win ~= nil and vim.api.nvim_win_is_valid(win)
-  end
-
-  -- Note: global object
-  SendToCursorAgent = function(text)
-    if not buf_valid() then
-      vim.notify("cursor-agent terminal is not open", vim.log.levels.WARN)
-      return
-    end
-    local chan = vim.b[buf].terminal_job_id
-    if chan then
-      vim.fn.chansend(chan, text)
-    end
-    FocusCursorAgent()
-  end
-
-  -- Note: global object
-  FocusCursorAgent = function()
-    if win_valid() then
-      vim.api.nvim_set_current_win(win)
-      vim.cmd("startinsert")
-    else
-      ToggleCursorAgent()
-    end
-  end
-
-  return function(args)
-    if args and args ~= "" then
-      cursor_agent_args = args
-    end
-
-    if win_valid() then
-      -- Terminal is visible: hide it
-      vim.api.nvim_win_hide(win)
-      win = nil
-    elseif buf_valid() then
-      -- Terminal exists but is hidden: open a vertical split and show it
-      vim.cmd("vsplit")
-      win = vim.api.nvim_get_current_win()
-      vim.api.nvim_win_set_buf(win, buf)
-      vim.cmd("startinsert")
-    else
-      -- No terminal yet: create a new buffer, open it in a vertical split,
-      -- then start the terminal in that buffer (avoids converting the shared
-      -- buffer that both splits initially point at)
-      buf = vim.api.nvim_create_buf(false, true)
-      vim.cmd("vsplit")
-      win = vim.api.nvim_get_current_win()
-      vim.api.nvim_win_set_buf(win, buf)
-      local cmd = "cursor-agent"
-      if cursor_agent_args ~= "" then
-        cmd = cmd .. " " .. cursor_agent_args
-      end
-      vim.fn.termopen(cmd, {
-        on_exit = function()
-          vim.schedule(function()
-            --if win_valid() then
-            --  vim.api.nvim_win_close(win, true)
-            --end
-            --if buf_valid() then
-            --  vim.api.nvim_buf_delete(buf, { force = true })
-            --end
-            buf = nil
-            win = nil
-          end)
-        end,
-      })
-      vim.cmd("startinsert")
-    end
-  end
-end)()
-
-vim.api.nvim_create_user_command("CursorAgent", function(opts)
-  ToggleCursorAgent(opts.args ~= "" and opts.args or nil)
-end, { nargs = "?", desc = "Toggle cursor-agent vertical terminal (optional: extra args)" })
-
-function SendSelectionToCursorAgent()
-  local path = vim.fn.expand('%:.')
-  local start_line = vim.fn.line("'<")
-  local end_line = vim.fn.line("'>")
-  local ref = '@' .. path .. ':' .. start_line .. '-' .. end_line
-  SendToCursorAgent(ref)
-end
-
-nmap("<Leader>cU", ":lua ToggleCursorAgent()<CR>")
-vmap("<Leader>cu", ":lua SendSelectionToCursorAgent()<CR>")
-nmap("<Leader>cu", ":lua FocusCursorAgent()<CR>")
-
 --------------------------------------------------------------------------------
 -- Plugins and plugin mappings
 --------------------------------------------------------------------------------
+
+-- Floating lf file picker starting in `dir` if provided (and correct) and cwd
+-- otherwise. Opens the selected files in the window lf was started from.
+local function FloatingLF(dir)
+  if dir and vim.fn.isdirectory(dir) == 0 then dir = nil end
+  local selection = vim.fn.tempname()
+  require("termdock").float({
+    name = "lf " .. vim.fn.fnamemodify(dir or vim.fn.getcwd(), ":~"),
+    cmd = "lf -command 'map <enter> open' -selection-path " .. vim.fn.shellescape(selection),
+    cwd = dir,
+    on_exit = function(term)
+      if vim.fn.filereadable(selection) == 0 then return end
+      local files = vim.fn.readfile(selection)
+      vim.fn.delete(selection) -- delete tmp file
+      if vim.api.nvim_win_is_valid(term.origin_win) then
+        vim.api.nvim_set_current_win(term.origin_win)
+      end
+      for _, file in ipairs(files) do
+        vim.cmd.edit(vim.fn.fnameescape(file))
+      end
+    end,
+  })
+end
 
 -- Bootstrap lazy.nvim
 -- On Linux in ~/.local/share/nvim/lazy
@@ -576,144 +501,68 @@ require("lazy").setup({
       end,
     },
 
-    -- Terminal (lazy load on command)
+    -- Terminals (local plugin)
     {
-      'akinsho/toggleterm.nvim',
-      version = "*",
-      cmd = { "ToggleTerm", "TermExec" },
-      keys = {
-        { "tt", "<cmd>ToggleTerm<CR>" },
-        --{ "ff", function() FocusToggleTerm() end }, -- TODO: rethink mappings
-        { "<Leader>r", "<cmd>TermExec cmd='!!'<CR>" }, -- re-run the last command in the terminal
-        { "gil", function() FloatingGitLog() end },
-        { "gis", function() FloatingGitStatus() end },
-        { "gig", function() FloatingLazyGit() end },
-        { "<Leader>fO", function() FloatingLF() end }, -- lf in the nvim cwd
-        { "<Leader>fB", function() FloatingLF(vim.fn.expand("%:p:h")) end }, -- lf in the current file's directory
-      },
-      config = function()
-        require("toggleterm").setup({
-          -- config here
+      dir = vim.fn.stdpath("config") .. "/termdock",
+      lazy = false, -- cheap to load
+      opts = {}, -- e.g. { right = { cmd = "claude" } }
+      keys = function()
+        local keys = {
+          -- Terminal management
+          { "<Leader>tt", "<Cmd>Term focus bottom<CR>", desc = "Terminal: focus bottom (or back)" },
+          { "<Leader>tl", "<Cmd>Term focus right<CR>", desc = "Terminal: focus right (or back)" },
+          {
+            "<Leader>tl",
+            function()
+              local ref = GetSelectionRef()
+              vim.cmd("normal! \27") -- leave visual mode
+              require("termdock").send("right", "@" .. ref .. " ", { focus = true })
+            end,
+            mode = "v",
+            desc = "Terminal: send file:lines to the right",
+          },
+          { "<Leader>tT", "<Cmd>Term toggle bottom<CR>", desc = "Terminal: show/hide bottom" },
+          { "<Leader>tL", "<Cmd>Term toggle right<CR>", desc = "Terminal: show/hide right" },
+          { "<Leader>tc", "<Cmd>Term new bottom<CR>", desc = "Terminal: new bottom" },
+          { "<Leader>tC", "<Cmd>Term new right<CR>", desc = "Terminal: new right" },
+          { "<Leader>td", "<Cmd>Term new bottom %:h<CR>", desc = "Terminal: new bottom in the file's directory" },
+          { "<Leader>tn", "<Cmd>Term next<CR>", desc = "Terminal: next" },
+          { "<Leader>tp", "<Cmd>Term prev<CR>", desc = "Terminal: previous" },
+          { "<Leader>tr", "<Cmd>Term rename<CR>", desc = "Terminal: rename" },
+          { "<Leader>tx", "<Cmd>Term kill<CR>", desc = "Terminal: kill" },
+          { "<Leader>to", "<Cmd>Term only<CR>", desc = "Terminal: close its other views" },
+
+          -- Leave terminal mode; <Esc> stays with the terminal program
+          { "<C-q>", [[<C-\><C-n>]], mode = "t", desc = "Terminal: normal mode" },
+
+          -- Rerun in the terminal
+          { "<Leader>r", function() require("termdock").send("bottom", "!!\r") end, desc = "Terminal: rerun the last command" },
+
+          -- Floating terminals
+          { "gig", "<Cmd>Term float lazygit<CR>", desc = "Float: lazygit" },
+          { "gil", function() require("termdock").float({ cmd = "git log" }) end, desc = "Float: git log" },
+          { "gis", function() require("termdock").float({ cmd = "git -c color.ui=always status | less -R" }) end, desc = "Float: git status" },
+          { "<Leader>fO", function() FloatingLF() end, desc = "Float: lf in the cwd" },
+          { "<Leader>fB", function() FloatingLF(vim.fn.expand("%:p:h")) end, desc = "Float: lf in the file's directory" },
+        }
+
+        -- Terminal selection
+        for i = 1, 9 do
+          table.insert(keys, { "<Leader>t" .. i, "<Cmd>Term select " .. i .. "<CR>", desc = "Terminal: select " .. i })
+        end
+        return keys
+      end,
+      config = function(_, opts)
+        require("termdock").setup(opts)
+        -- Terminal normal mode: Note: a second <C-q> leaves the terminal window.
+        vim.api.nvim_create_autocmd("TermOpen", {
+          callback = function(ev)
+            vim.keymap.set('n', '<C-q>', '<Cmd>Term back<CR>', { buffer = ev.buf, desc = "Terminal: back" })
+            vim.keymap.set('n', '<C-Left>', '<Cmd>Term prev<CR>', { buffer = ev.buf, desc = "Terminal: previous" })
+            vim.keymap.set('n', '<C-Right>', '<Cmd>Term next<CR>', { buffer = ev.buf, desc = "Terminal: next" })
+          end,
         })
-
-        -- Create a floating git log window
-        function FloatingGitLog()
-          local Terminal = require("toggleterm.terminal").Terminal
-          local git_log_term = Terminal:new({
-            cmd = "git log",
-            direction = "float",
-            close_on_exit = true,
-          })
-          git_log_term:toggle()
-        end
-
-        -- Create a floating git status
-        function FloatingGitStatus()
-          local Terminal = require("toggleterm.terminal").Terminal
-          local git_log_term = Terminal:new({
-            cmd = "git -c color.ui=always status | less -R",
-            direction = "float",
-            close_on_exit = true,
-          })
-          git_log_term:toggle()
-        end
-
-        -- Create a floating lazygit window
-        function FloatingLazyGit()
-          local Terminal = require("toggleterm.terminal").Terminal
-          local git_log_term = Terminal:new({
-            cmd = "lazygit",
-            direction = "float",
-            close_on_exit = true,
-          })
-          git_log_term:toggle()
-        end
-
-        -- Create a floating lf file picker starting in `dir` if provided (and correct) and cwd otherwise
-        function FloatingLF(dir)
-          if dir and vim.fn.isdirectory(dir) == 0 then dir = nil end
-          local Terminal = require("toggleterm.terminal").Terminal
-          local origin_win = vim.api.nvim_get_current_win()
-          local selection = vim.fn.tempname()
-          local lf_term = Terminal:new({
-            cmd = "lf -command 'map <enter> open' -selection-path " .. vim.fn.shellescape(selection),
-            dir = dir,
-            direction = "float",
-            close_on_exit = true,
-            on_exit = function()
-              -- Scheduled so it runs after toggleterm has closed the float
-              vim.schedule(function()
-                if vim.fn.filereadable(selection) == 0 then return end
-                local files = vim.fn.readfile(selection)
-                vim.fn.delete(selection) -- delete tmp file
-                if vim.api.nvim_win_is_valid(origin_win) then
-                  vim.api.nvim_set_current_win(origin_win)
-                end
-                for _, file in ipairs(files) do
-                  vim.cmd.edit(vim.fn.fnameescape(file))
-                end
-              end)
-            end,
-          })
-          lf_term:toggle()
-        end
-
-        -- Toggle focus on ToggleTerm (with closure for state)
-        -- Moves back to the previous window (buffer), even when it's on
-        -- another tab. Also supports manual movement into the terminal.
-        -- Note: assumes one terminal with id=1 (I don't use multiple
-        -- interactive terminals as of now)
-        FocusToggleTerm = (function()
-          local last_tab, last_win
-          local using_keybind = false  -- Flag to track if we used the keybind
-
-          -- Track when entering terminal manually (not via keybind)
-          vim.api.nvim_create_autocmd("WinEnter", {
-            callback = function()
-              if vim.bo.filetype == "toggleterm" and not using_keybind then
-                -- Manual navigation: previous window is in current tab
-                local prev_winnr = vim.fn.winnr('#')
-                if prev_winnr ~= 0 then
-                  last_tab = vim.api.nvim_get_current_tabpage()
-                  last_win = vim.fn.win_getid(prev_winnr)
-                end
-              end
-              -- Reset the flag after window enter
-              using_keybind = false
-            end,
-          })
-
-          return function()
-            if vim.bo.filetype == "toggleterm" then
-              -- Returning from terminal
-              if last_tab and last_win then
-                vim.api.nvim_set_current_tabpage(last_tab)
-                vim.api.nvim_set_current_win(last_win)
-              else
-                vim.cmd("wincmd p")
-              end
-            else
-              -- Going to terminal via keybind
-              using_keybind = true
-              last_tab = vim.api.nvim_get_current_tabpage()
-              last_win = vim.api.nvim_get_current_win()
-
-              local Terminal = require("toggleterm.terminal").Terminal
-              local focus_term = Terminal:new({id=1}) -- first terminal
-
-              if focus_term:is_open() then
-                focus_term:focus()
-              else
-                focus_term:toggle()
-              end
-              vim.schedule(function()
-                vim.cmd("startinsert")
-              end)
-            end
-          end
-        end)()
-
-      end
+      end,
     },
 
     -- Get GitLab url for line (lazy load on key)
@@ -914,42 +763,6 @@ require("lazy").setup({
           },
           file_types = { "markdown", "vimwiki", "codecompanion" },
         })
-      end,
-    },
-
-    -- AI integration --
-    -- Copilot (lazy load on command)
-    {
-      "zbirenbaum/copilot.lua",
-      --tag = "v2.0.0",
-      cmd = {
-        "Copilot",
-      },
-      keys = {
-        { "<Leader>cp", "<cmd>Copilot toggle<CR>"},
-      },
-      opts = {
-        suggestion = {
-          enabled = true,
-          auto_trigger = true,
-          keymap = {
-            accept = "<C-p>", -- accept suggestion
-            next = "<C-l>",
-            prev = "<C-h>",
-            dismiss = "<C-c>", -- no real need to dismiss
-          },
-        },
-        panel = {
-          enabled = false -- have a browsable suggestion list
-        },
-        filetypes = {
-          ["*"] = true,
-          ["markdown"] = true,
-          ["gitcommit"] = true,
-        },
-      },
-      config = function(_, opts)
-        require("copilot").setup(opts)
       end,
     },
 
@@ -1205,30 +1018,6 @@ require("lazy").setup({
       end,
     },
 
-    -- Color schemes (lazy-load?)
-    'Mofiqul/vscode.nvim',
-    {
-      "navarasu/onedark.nvim",
-      priority = 1000, -- make sure to load this before all the other start plugins
-      config = function()
-        require('onedark').setup {
-          style = 'light',
-          code_style = {
-            comments = 'none'
-          },
-          -- Custom Highlights --
-          colors = {
-            bg0 = "#f2f0e9", -- more "normal"
-            blue = "#2653b5", -- slightly darker blue
-            yellow = "#984001", -- yellow to darker orange
-            fg = "#212229",
-          },
-        }
-        -- Enable theme
-        require('onedark').load()
-      end
-    },
-
     -- Status line
   	{
   	  "nvim-lualine/lualine.nvim",
@@ -1239,7 +1028,25 @@ require("lazy").setup({
           sections = {
             lualine_a = { "mode" },
             lualine_b = { { "filename", path=1} }, -- path=1 -> relative
-            lualine_c = { "diff", "diagnostics" },
+            lualine_c = {
+              {
+                "diff",
+                diff_color = {
+                  added    = { fg = "#b4e0a4" },
+                  modified = { fg = "#b8cbee" },
+                  removed  = { fg = "#ffbcbc" },
+                },
+              },
+              {
+                "diagnostics",
+                diagnostics_color = {
+                  error = { fg = "#ffbcbc" },
+                  warn  = { fg = "#f5d08a" },
+                  info  = { fg = "#aed4ec" },
+                  hint  = { fg = "#bcdca4" },
+                },
+              },
+            },
             lualine_x = { "branch", "lsp_status", "filetype" },
             lualine_y = { "searchcount", "progress" },
             lualine_z = { "location" }
